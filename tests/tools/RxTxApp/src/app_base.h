@@ -44,6 +44,10 @@
 
 /* ST 2110-41 data item size, fits one packet at frame and RTP level, multiple of 4 */
 #define ST_APP_FMD_CHUNK_BYTES (1024)
+/* ST 2110-41: the 1460 bytes UDP size limit minus the UDP header */
+#define ST_APP_FMD_MAX_RTP_BYTES (1452)
+/* ST 2110-41: a sender sends a packet at least every 500 ms */
+#define ST_APP_FMD_MAX_GAP_NS (500ull * NS_PER_MS)
 
 #define ST_APP_MAX_LCORES (32)
 
@@ -351,6 +355,8 @@ struct st_app_rx_anc_session {
   size_t st40_fmd_ref_size;
   int64_t st40_fmd_ref_next; /* offset of the chunk expected next, -1 until synced */
   uint16_t st40_fmd_last_seq;
+  uint64_t st40_fmd_last_rx_time;
+  uint64_t st40_fmd_max_gap_ns;
 
   /* stat */
   int stat_frame_total_received;

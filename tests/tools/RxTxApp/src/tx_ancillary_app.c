@@ -273,7 +273,6 @@ static void app_tx_anc_build_fmd_rtp(struct st_app_tx_anc_session* s, void* usrp
 
   memset(hdr, 0, sizeof(*hdr));
   hdr->base.version = 2;
-  hdr->base.marker = 1;
   hdr->base.payload_type = s->st40_payload_type;
   hdr->base.seq_number = htons((uint16_t)s->st40_seq_id);
   hdr->base.tmstamp = s->st40_rtp_tmstamp;

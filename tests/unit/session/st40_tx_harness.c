@@ -20,6 +20,7 @@ struct ut_txa_ctx {
   enum st10_timestamp_fmt app_tfmt;
   uint64_t app_timestamp;
   int get_next_frame_calls;
+  int frame_count;
   int notify_frame_done_calls;
   uint16_t notify_frame_done_idx;
   struct st40_tx_frame_meta notify_frame_done_meta;
@@ -53,7 +54,7 @@ static int ut_txa_notify_frame_late(void* priv, uint64_t epoch_skipped) {
 static int ut_txa_get_next_frame(void* priv, uint16_t* next_frame_idx,
                                  struct st40_tx_frame_meta* meta) {
   struct ut_txa_ctx* ctx = priv;
-  if (ctx->get_next_frame_calls) return -EIO;
+  if (ctx->get_next_frame_calls >= ctx->frame_count) return -EIO;
   ctx->get_next_frame_calls++;
   *next_frame_idx = 0;
   meta->tfmt = ctx->app_tfmt;
@@ -67,6 +68,11 @@ static int ut_txa_notify_frame_done(void* priv, uint16_t frame_idx,
   ctx->notify_frame_done_calls++;
   ctx->notify_frame_done_idx = frame_idx;
   ctx->notify_frame_done_meta = *meta;
+  return 0;
+}
+
+static int ut_txa_notify_rtp_done(void* priv) {
+  (void)priv;
   return 0;
 }
 
@@ -97,6 +103,7 @@ ut_txa_ctx* ut_txa_create(void) {
   ctx->session.ops.notify_frame_done = ut_txa_notify_frame_done;
   ctx->session.ops.notify_frame_late = ut_txa_notify_frame_late;
   ctx->session.ops.priv = ctx;
+  ctx->frame_count = 1;
   ctx->mgr.sessions[0] = &ctx->session;
   return ctx;
 }
@@ -203,6 +210,41 @@ int ut_txa_prepare_frame_tasklet(ut_txa_ctx* ctx, enum st10_timestamp_fmt tfmt,
   return 0;
 }
 
+int ut_txa_prepare_rtp_tasklet(ut_txa_ctx* ctx) {
+  static unsigned int test_idx;
+  char ring_name[RTE_RING_NAMESIZE];
+  int ret = ut_txa_prepare_frame_tasklet(ctx, ST10_TIMESTAMP_FMT_TAI, 0, 1);
+
+  if (ret < 0) return ret;
+  snprintf(ring_name, sizeof(ring_name), "ut_txa_rtp_%u", test_idx++);
+  ctx->session.packet_ring = ut_ring_create(ring_name, 32);
+  if (!ctx->session.packet_ring) {
+    ut_txa_cleanup_frame_tasklet(ctx);
+    return -ENOMEM;
+  }
+  ctx->session.ops.type = ST40_TYPE_RTP_LEVEL;
+  ctx->session.ops.notify_rtp_done = ut_txa_notify_rtp_done;
+  return 0;
+}
+
+int ut_txa_put_app_rtp(ut_txa_ctx* ctx, const uint8_t* rtp, uint16_t len) {
+  struct rte_mbuf* m = rte_pktmbuf_alloc(ut_pool());
+
+  if (!m) return -ENOMEM;
+  if (rte_pktmbuf_tailroom(m) < sizeof(struct mt_udp_hdr) + len) {
+    rte_pktmbuf_free(m);
+    return -ENOSPC;
+  }
+  memcpy(rte_pktmbuf_mtod_offset(m, uint8_t*, sizeof(struct mt_udp_hdr)), rtp, len);
+  m->data_len = sizeof(struct mt_udp_hdr) + len;
+  m->pkt_len = m->data_len;
+  if (rte_ring_sp_enqueue(ctx->session.packet_ring, m) < 0) {
+    rte_pktmbuf_free(m);
+    return -ENOSPC;
+  }
+  return 0;
+}
+
 int ut_txa_step_frame_tasklet(ut_txa_ctx* ctx) {
   return tx_ancillary_sessions_tasklet_handler(&ctx->mgr);
 }
@@ -210,6 +252,24 @@ int ut_txa_step_frame_tasklet(ut_txa_ctx* ctx) {
 unsigned int ut_txa_queued_packets(const ut_txa_ctx* ctx) {
   if (!ctx->mgr.ring[MTL_PORT_P]) return 0;
   return rte_ring_count(ctx->mgr.ring[MTL_PORT_P]);
+}
+
+void ut_txa_set_frame_count(ut_txa_ctx* ctx, int frames) {
+  ctx->frame_count = frames;
+}
+
+int ut_txa_pop_packet(ut_txa_ctx* ctx, uint64_t* packet_tsc, uint8_t* out, uint32_t cap) {
+  struct rte_mbuf* packet = NULL;
+
+  if (!ctx->mgr.ring[MTL_PORT_P] ||
+      rte_ring_sc_dequeue(ctx->mgr.ring[MTL_PORT_P], (void**)&packet) < 0)
+    return -ENOENT;
+  int len = RTE_MIN(packet->pkt_len, cap);
+  const void* data = rte_pktmbuf_read(packet, 0, len, out);
+  if (data != out) memcpy(out, data, len);
+  *packet_tsc = st_tx_mbuf_get_tsc(packet);
+  rte_pktmbuf_free(packet);
+  return len;
 }
 
 int ut_txa_pop_packet_tsc(ut_txa_ctx* ctx, uint64_t* packet_tsc) {
@@ -232,6 +292,11 @@ void ut_txa_cleanup_frame_tasklet(ut_txa_ctx* ctx) {
     ut_ring_drain(ctx->mgr.ring[MTL_PORT_P]);
     rte_ring_free(ctx->mgr.ring[MTL_PORT_P]);
     ctx->mgr.ring[MTL_PORT_P] = NULL;
+  }
+  if (s->packet_ring) {
+    ut_ring_drain(s->packet_ring);
+    rte_ring_free(s->packet_ring);
+    s->packet_ring = NULL;
   }
   if (s->mbuf_mempool_hdr[MTL_SESSION_PORT_P]) {
     rte_mempool_free(s->mbuf_mempool_hdr[MTL_SESSION_PORT_P]);
@@ -401,6 +466,10 @@ void ut_txa_set_anc_meta(ut_txa_ctx* ctx, uint16_t udw_size, uint32_t meta_num) 
   ctx->frame_data.meta_num = meta_num;
 }
 
+void ut_txa_set_ssrc(ut_txa_ctx* ctx, uint32_t ssrc) {
+  ctx->session.ops.ssrc = ssrc;
+}
+
 void ut_txa_set_seq(ut_txa_ctx* ctx, uint16_t seq) {
   ctx->session.st40_seq_id = seq;
 }
@@ -494,7 +563,8 @@ uint64_t ut_txa_stat_interlace_second(const ut_txa_ctx* ctx) {
   return ctx->session.port_user_stats.stat_interlace_second_field;
 }
 
-int ut_txa_ops_check(uint32_t flags, uint32_t fmd_dit, uint8_t fmd_k_bit) {
+int ut_txa_ops_check(uint32_t flags, uint32_t fmd_dit, uint8_t fmd_k_bit,
+                     uint8_t payload_type) {
   struct st40_tx_ops ops;
   static const uint8_t dip[MTL_IP_ADDR_LEN] = {239, 1, 1, 1};
 
@@ -507,5 +577,6 @@ int ut_txa_ops_check(uint32_t flags, uint32_t fmd_dit, uint8_t fmd_k_bit) {
   ops.flags = flags;
   ops.fmd_dit = fmd_dit;
   ops.fmd_k_bit = fmd_k_bit;
+  ops.payload_type = payload_type;
   return tx_ancillary_ops_check(&ops);
 }

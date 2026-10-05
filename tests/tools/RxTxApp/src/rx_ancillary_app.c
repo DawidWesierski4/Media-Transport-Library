@@ -101,13 +101,29 @@ static void app_rx_anc_handle_fmd(struct st_app_rx_anc_session* s, void* usrptr,
   uint8_t* item = (uint8_t*)usrptr + sizeof(hdr);
   const char* fail = NULL;
 
-  if (len < sizeof(hdr)) {
+  if (len == sizeof(hdr.base)) {
+    memcpy(&hdr.base, usrptr, sizeof(hdr.base));
+    if (hdr.base.version != 2)
+      fail = "RTP version";
+    else if (hdr.base.marker)
+      fail = "marker bit";
+    else if (hdr.base.csrc_count || hdr.base.extension || hdr.base.padding)
+      fail = "truncated RTP header";
+  } else if (len < sizeof(hdr)) {
     fail = "short packet";
+  } else if (len > ST_APP_FMD_MAX_RTP_BYTES) {
+    fail = "UDP size limit";
   } else {
     memcpy(&hdr, usrptr, sizeof(hdr));
     hdr.swapped_fmd_hdr_chunk = ntohl(hdr.swapped_fmd_hdr_chunk);
     uint16_t padded_size = hdr.fmd_hdr_chunk.data_item_length * 4;
-    if (len != sizeof(hdr) + padded_size)
+    if (hdr.base.version != 2)
+      fail = "RTP version";
+    else if (hdr.base.marker)
+      fail = "marker bit";
+    else if (!padded_size)
+      fail = "zero data item length";
+    else if (len != sizeof(hdr) + padded_size)
       fail = "data item length";
     else if (s->st40_fmd_dit >= 0 && hdr.fmd_hdr_chunk.data_item_type != s->st40_fmd_dit)
       fail = "data item type";
@@ -125,9 +141,20 @@ static void app_rx_anc_handle_fmd(struct st_app_rx_anc_session* s, void* usrptr,
     return;
   }
 
+  uint64_t now = st_app_get_monotonic_time();
+  if (s->st40_fmd_last_rx_time)
+    s->st40_fmd_max_gap_ns =
+        ST_MAX(s->st40_fmd_max_gap_ns, now - s->st40_fmd_last_rx_time);
+  s->st40_fmd_last_rx_time = now;
+  if (len == sizeof(hdr.base)) {
+    /* a zero-item packet keeps the stream alive but is no frame */
+    uint16_t seq = ntohs(hdr.base.seq_number);
+    if (seq != (uint16_t)(s->st40_fmd_last_seq + 1)) s->st40_fmd_ref_next = -1;
+    s->st40_fmd_last_seq = seq;
+    return;
+  }
   s->stat_frame_total_received++;
-  if (!s->stat_frame_first_rx_time)
-    s->stat_frame_first_rx_time = st_app_get_monotonic_time();
+  if (!s->stat_frame_first_rx_time) s->stat_frame_first_rx_time = now;
 }
 
 static void* app_rx_anc_read_thread(void* arg) {
@@ -169,6 +196,20 @@ static int app_rx_anc_rtp_ready(void* priv) {
   return 0;
 }
 
+static void app_rx_anc_stop(struct st_app_rx_anc_session* s) {
+  int idx = s->idx;
+
+  s->st40_app_thread_stop = true;
+  if (s->st40_app_thread) {
+    st_pthread_mutex_lock(&s->st40_wake_mutex);
+    st_pthread_cond_signal(&s->st40_wake_cond);
+    st_pthread_mutex_unlock(&s->st40_wake_mutex);
+    info("%s(%d), wait app thread stop\n", __func__, idx);
+    pthread_join(s->st40_app_thread, NULL);
+    s->st40_app_thread = 0;
+  }
+}
+
 static int app_rx_anc_fmd_open_ref(struct st_app_rx_anc_session* s, const char* url) {
   struct stat i;
   int fd = st_open(url, O_RDONLY);
@@ -195,15 +236,7 @@ static int app_rx_anc_fmd_open_ref(struct st_app_rx_anc_session* s, const char* 
 
 static int app_rx_anc_uinit(struct st_app_rx_anc_session* s) {
   int ret, idx = s->idx;
-  s->st40_app_thread_stop = true;
-  if (s->st40_app_thread) {
-    /* wake up the thread */
-    st_pthread_mutex_lock(&s->st40_wake_mutex);
-    st_pthread_cond_signal(&s->st40_wake_cond);
-    st_pthread_mutex_unlock(&s->st40_wake_mutex);
-    info("%s(%d), wait app thread stop\n", __func__, idx);
-    pthread_join(s->st40_app_thread, NULL);
-  }
+  app_rx_anc_stop(s);
   if (s->handle) {
     ret = st40_rx_free(s->handle);
     if (ret < 0) err("%s(%d), st30_rx_free fail %d\n", __func__, idx, ret);
@@ -308,6 +341,7 @@ static bool app_rx_anc_fps_check(double framerate) {
 
 static int app_rx_anc_result(struct st_app_rx_anc_session* s) {
   int idx = s->idx;
+  app_rx_anc_stop(s);
   uint64_t cur_time_ns = st_app_get_monotonic_time();
   double time_sec = (double)(cur_time_ns - s->stat_frame_first_rx_time) / NS_PER_S;
   double framerate = s->stat_frame_total_received / time_sec;
@@ -321,10 +355,20 @@ static int app_rx_anc_result(struct st_app_rx_anc_session* s) {
     return -EINVAL;
   }
 
-  notce("%s(%d), %s, fps %f, %d frame received, %d invalid pkt\n", __func__, idx,
-        (app_rx_anc_fps_check(framerate) && !s->stat_pkt_invalid) ? "OK" : "FAILED",
-        framerate, s->stat_frame_total_received, s->stat_pkt_invalid);
-  return 0;
+  char gap[32] = "";
+  if (s->st40_fmd) {
+    if (s->st40_fmd_last_rx_time)
+      s->st40_fmd_max_gap_ns =
+          ST_MAX(s->st40_fmd_max_gap_ns, cur_time_ns - s->st40_fmd_last_rx_time);
+    snprintf(gap, sizeof(gap), ", max gap %.3f ms",
+             (double)s->st40_fmd_max_gap_ns / NS_PER_MS);
+  }
+  bool ok = app_rx_anc_fps_check(framerate) && !s->stat_pkt_invalid &&
+            s->st40_fmd_max_gap_ns <= ST_APP_FMD_MAX_GAP_NS;
+  notce("%s(%d), %s, fps %f, %d frame received, %d invalid pkt%s\n", __func__, idx,
+        ok ? "OK" : "FAILED", framerate, s->stat_frame_total_received,
+        s->stat_pkt_invalid, gap);
+  return ok ? 0 : -EIO;
 }
 
 int st_app_rx_anc_sessions_init(struct st_app_context* ctx) {

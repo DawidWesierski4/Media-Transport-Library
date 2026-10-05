@@ -266,18 +266,25 @@ void ut40_ctx_set_fmd(ut_test_ctx* ctx) {
 
 int ut40_feed_rtp_bytes(ut_test_ctx* ctx, const uint8_t* rtp, uint16_t len,
                         enum mtl_session_port port) {
-  size_t hdr_offset = sizeof(struct st_rfc3550_hdr) - sizeof(struct st_rfc3550_rtp_hdr);
+  return ut40_feed_rtp_bytes_padded(ctx, rtp, len, 0, port);
+}
+
+int ut40_feed_rtp_bytes_padded(ut_test_ctx* ctx, const uint8_t* rtp, uint16_t len,
+                               uint16_t eth_pad, enum mtl_session_port port) {
   struct rte_mbuf* m = rte_pktmbuf_alloc(ut_pool());
   if (!m) return -ENOMEM;
-  if (rte_pktmbuf_tailroom(m) < hdr_offset + len) {
+  if (rte_pktmbuf_tailroom(m) < sizeof(struct mt_udp_hdr) + len + eth_pad) {
     rte_pktmbuf_free(m);
     return -ENOSPC;
   }
 
-  uint8_t* buf = rte_pktmbuf_mtod(m, uint8_t*);
-  memset(buf, 0, hdr_offset);
-  memcpy(buf + hdr_offset, rtp, len);
-  m->data_len = hdr_offset + len;
+  struct mt_udp_hdr* hdr = rte_pktmbuf_mtod(m, struct mt_udp_hdr*);
+  uint8_t* payload = (uint8_t*)&hdr[1];
+  memset(hdr, 0, sizeof(*hdr));
+  hdr->udp.dgram_len = htons(sizeof(hdr->udp) + len);
+  memcpy(payload, rtp, len);
+  memset(payload + len, 0, eth_pad);
+  m->data_len = sizeof(*hdr) + len + eth_pad;
   m->pkt_len = m->data_len;
 
   int rc = rx_ancillary_session_handle_pkt(&ctx->impl, &ctx->session, m, port);
@@ -285,19 +292,18 @@ int ut40_feed_rtp_bytes(ut_test_ctx* ctx, const uint8_t* rtp, uint16_t len,
   return rc;
 }
 
-int ut40_ring_dequeue_rtp(uint8_t* out, uint16_t cap) {
-  size_t hdr_offset = sizeof(struct st_rfc3550_hdr) - sizeof(struct st_rfc3550_rtp_hdr);
-  struct rte_mbuf* pkt = NULL;
+int ut40_ring_dequeue_rtp(ut_test_ctx* ctx, uint8_t* out, uint16_t cap) {
+  struct st_rx_ancillary_session_handle_impl handle = {.type = MT_HANDLE_RX_ANC,
+                                                       .impl = &ctx->session};
+  void* usrptr = NULL;
+  uint16_t len = 0;
 
-  if (!g_ring || rte_ring_sc_dequeue(g_ring, (void**)&pkt) != 0) return -ENOENT;
-  int len = pkt->data_len - hdr_offset;
-  if (len > cap) {
-    rte_pktmbuf_free(pkt);
-    return -ENOSPC;
-  }
-  memcpy(out, rte_pktmbuf_mtod_offset(pkt, uint8_t*, hdr_offset), len);
-  rte_pktmbuf_free(pkt);
-  return len;
+  void* mbuf = st40_rx_get_mbuf(&handle, &usrptr, &len);
+  if (!mbuf) return -ENOENT;
+  int ret = len <= cap ? len : -ENOSPC;
+  if (ret >= 0) memcpy(out, usrptr, len);
+  st40_rx_put_mbuf(&handle, mbuf);
+  return ret;
 }
 
 void ut40_ctx_enable_hw_timestamp(ut_test_ctx* ctx, enum mtl_session_port port) {

@@ -38,8 +38,17 @@ void ut_txa_update_rtp_time_stamp(ut_txa_ctx* ctx, enum st10_timestamp_fmt tfmt,
                                   uint64_t timestamp);
 int ut_txa_prepare_frame_tasklet(ut_txa_ctx* ctx, enum st10_timestamp_fmt tfmt,
                                  uint64_t timestamp, unsigned int packets);
+/* prepare_frame_tasklet(), then RTP level with an app packet ring, as without chain. */
+int ut_txa_prepare_rtp_tasklet(ut_txa_ctx* ctx);
+/* Queue an app RTP packet as st40_tx_put_mbuf() does without chain. */
+int ut_txa_put_app_rtp(ut_txa_ctx* ctx, const uint8_t* rtp, uint16_t len);
 int ut_txa_step_frame_tasklet(ut_txa_ctx* ctx);
 unsigned int ut_txa_queued_packets(const ut_txa_ctx* ctx);
+/* get_next_frame hands out frame 0 this many times; 1 after create. */
+void ut_txa_set_frame_count(ut_txa_ctx* ctx, int frames);
+/* Dequeue one queued packet: its scheduled TSC and its first `cap` bytes. Returns the
+ * bytes copied, or < 0 if none is queued. */
+int ut_txa_pop_packet(ut_txa_ctx* ctx, uint64_t* packet_tsc, uint8_t* out, uint32_t cap);
 int ut_txa_pop_packet_tsc(ut_txa_ctx* ctx, uint64_t* packet_tsc);
 void ut_txa_cleanup_frame_tasklet(ut_txa_ctx* ctx);
 int ut_txa_run_frame_tasklet(ut_txa_ctx* ctx, enum st10_timestamp_fmt tfmt,
@@ -80,6 +89,7 @@ int ut_txa_init_hdr(ut_txa_ctx* ctx, uint8_t payload_type);
 void ut_txa_set_frame_payload(ut_txa_ctx* ctx, uint8_t* data, uint32_t size);
 /* `meta_num` ANC meta entries of `udw_size` bytes, all at the start of the frame data. */
 void ut_txa_set_anc_meta(ut_txa_ctx* ctx, uint16_t udw_size, uint32_t meta_num);
+void ut_txa_set_ssrc(ut_txa_ctx* ctx, uint32_t ssrc);
 void ut_txa_set_seq(ut_txa_ctx* ctx, uint16_t seq);
 /* An mbuf with exactly `room` bytes of tailroom, or NULL if that exceeds the pool. */
 struct rte_mbuf* ut_txa_alloc_mbuf(size_t room);
@@ -112,7 +122,8 @@ int ut_txa_build_packet_chain(ut_txa_ctx* ctx, struct rte_mbuf* pkt,
 uint64_t ut_txa_stat_interlace_first(const ut_txa_ctx* ctx);
 uint64_t ut_txa_stat_interlace_second(const ut_txa_ctx* ctx);
 /* tx_ancillary_ops_check() on otherwise valid single-port frame-level ops. */
-int ut_txa_ops_check(uint32_t flags, uint32_t fmd_dit, uint8_t fmd_k_bit);
+int ut_txa_ops_check(uint32_t flags, uint32_t fmd_dit, uint8_t fmd_k_bit,
+                     uint8_t payload_type);
 
 #ifdef __cplusplus
 }
