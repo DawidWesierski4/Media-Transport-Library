@@ -26,6 +26,7 @@
 #include <stdint.h>
 
 #include "mtl_api.h"
+#include "st40_api.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -100,6 +101,23 @@ void ut40_ctx_set_ssrc(ut_test_ctx* ctx, uint32_t ssrc);
  * field bit from the first interlaced packet seen; when disabled the
  * session enforces its configured value. */
 void ut40_ctx_set_interlace_auto(ut_test_ctx* ctx, bool enable);
+bool ut40_ctx_interlaced(const ut_test_ctx* ctx);
+
+/* Set ST40_RX_FLAG_FAST_METADATA on the session. */
+void ut40_ctx_set_fmd(ut_test_ctx* ctx);
+
+/* Feed `len` bytes of RTP header + payload, behind a zeroed eth/ipv4/udp header,
+ * to the per-packet handler. */
+int ut40_feed_rtp_bytes(ut_test_ctx* ctx, const uint8_t* rtp, uint16_t len,
+                        enum mtl_session_port port);
+
+/* Dequeue one packet from the ANC ring and copy the bytes behind its eth/ipv4/udp
+ * header into `out`. Returns that length, or < 0 if the ring is empty or `cap` is
+ * too small. */
+int ut40_ring_dequeue_rtp(uint8_t* out, uint16_t cap);
+
+/* rx_ancillary_ops_check() on single-port ops of `type` with every callback set. */
+int ut40_ops_check(enum st40_type type, uint32_t flags);
 
 /* Enable the HW RX-timestamp offload path on `port`: registers the DPDK
  * dynfield, installs an identity-mapped PTP correction, and sets

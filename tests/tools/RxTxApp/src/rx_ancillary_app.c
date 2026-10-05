@@ -55,6 +55,81 @@ static void app_rx_anc_handle_rtp(struct st_app_rx_anc_session* s, void* usrptr)
     s->stat_frame_first_rx_time = st_app_get_monotonic_time();
 }
 
+static bool app_rx_anc_fmd_ref_match(struct st_app_rx_anc_session* s, size_t off,
+                                     uint8_t* item, uint16_t padded_size) {
+  size_t size = ST_MIN(ST_APP_FMD_CHUNK_BYTES, s->st40_fmd_ref_size - off);
+  if (((size + 3) & ~3) != padded_size) return false;
+  if (memcmp(s->st40_fmd_ref + off, item, size)) return false;
+  for (size_t i = size; i < padded_size; i++)
+    if (item[i]) return false;
+  return true;
+}
+
+static int64_t app_rx_anc_fmd_ref_after(struct st_app_rx_anc_session* s, size_t off) {
+  off += ST_APP_FMD_CHUNK_BYTES;
+  return off < s->st40_fmd_ref_size ? off : 0;
+}
+
+/* TX cuts the file at chunk boundaries: resync on one only when unsynced or after an rtp
+ * seq gap, and only on an item that matches no other chunk */
+static int app_rx_anc_fmd_ref_check(struct st_app_rx_anc_session* s, uint16_t seq,
+                                    uint8_t* item, uint16_t padded_size) {
+  int64_t off = s->st40_fmd_ref_next;
+  bool in_seq = off >= 0 && seq == (uint16_t)(s->st40_fmd_last_seq + 1);
+
+  s->st40_fmd_last_seq = seq;
+  if (in_seq) {
+    s->st40_fmd_ref_next = app_rx_anc_fmd_ref_after(s, off);
+    return app_rx_anc_fmd_ref_match(s, off, item, padded_size) ? 0 : -EIO;
+  }
+
+  int64_t found = -1;
+  s->st40_fmd_ref_next = -1;
+  for (size_t i = 0; i < s->st40_fmd_ref_size; i += ST_APP_FMD_CHUNK_BYTES) {
+    if (!app_rx_anc_fmd_ref_match(s, i, item, padded_size)) continue;
+    if (found >= 0) return 0;
+    found = i;
+  }
+  if (found < 0) return -EIO;
+  s->st40_fmd_ref_next = app_rx_anc_fmd_ref_after(s, found);
+  return 0;
+}
+
+static void app_rx_anc_handle_fmd(struct st_app_rx_anc_session* s, void* usrptr,
+                                  uint16_t len) {
+  struct st40_fmd_rtp_hdr hdr;
+  uint8_t* item = (uint8_t*)usrptr + sizeof(hdr);
+  const char* fail = NULL;
+
+  if (len < sizeof(hdr)) {
+    fail = "short packet";
+  } else {
+    memcpy(&hdr, usrptr, sizeof(hdr));
+    hdr.swapped_fmd_hdr_chunk = ntohl(hdr.swapped_fmd_hdr_chunk);
+    uint16_t padded_size = hdr.fmd_hdr_chunk.data_item_length * 4;
+    if (len != sizeof(hdr) + padded_size)
+      fail = "data item length";
+    else if (s->st40_fmd_dit >= 0 && hdr.fmd_hdr_chunk.data_item_type != s->st40_fmd_dit)
+      fail = "data item type";
+    else if (s->st40_fmd_k_bit >= 0 &&
+             hdr.fmd_hdr_chunk.data_item_k_bit != s->st40_fmd_k_bit)
+      fail = "K-bit";
+    else if (s->st40_fmd_ref && app_rx_anc_fmd_ref_check(s, ntohs(hdr.base.seq_number),
+                                                         item, padded_size) < 0)
+      fail = "reference file compare";
+  }
+  if (fail) {
+    if (!s->stat_pkt_invalid)
+      err("%s(%d), fast metadata %s error\n", __func__, s->idx, fail);
+    s->stat_pkt_invalid++;
+    return;
+  }
+
+  s->stat_frame_total_received++;
+  if (!s->stat_frame_first_rx_time)
+    s->stat_frame_first_rx_time = st_app_get_monotonic_time();
+}
+
 static void* app_rx_anc_read_thread(void* arg) {
   struct st_app_rx_anc_session* s = arg;
   int idx = s->idx;
@@ -74,7 +149,10 @@ static void* app_rx_anc_read_thread(void* arg) {
       continue;
     }
     /* parse the packet */
-    app_rx_anc_handle_rtp(s, usrptr);
+    if (s->st40_fmd)
+      app_rx_anc_handle_fmd(s, usrptr, len);
+    else
+      app_rx_anc_handle_rtp(s, usrptr);
     st40_rx_put_mbuf(s->handle, mbuf);
   }
   info("%s(%d), stop\n", __func__, idx);
@@ -88,6 +166,30 @@ static int app_rx_anc_rtp_ready(void* priv) {
   st_pthread_mutex_lock(&s->st40_wake_mutex);
   st_pthread_cond_signal(&s->st40_wake_cond);
   st_pthread_mutex_unlock(&s->st40_wake_mutex);
+  return 0;
+}
+
+static int app_rx_anc_fmd_open_ref(struct st_app_rx_anc_session* s, const char* url) {
+  struct stat i;
+  int fd = st_open(url, O_RDONLY);
+  if (fd < 0) {
+    err("%s(%d), open '%s' fail\n", __func__, s->idx, url);
+    return -EIO;
+  }
+  if (fstat(fd, &i) < 0) {
+    err("%s(%d), fstat '%s' fail\n", __func__, s->idx, url);
+    close(fd);
+    return -EIO;
+  }
+  uint8_t* m = mmap(NULL, i.st_size, PROT_READ, MAP_SHARED, fd, 0);
+  close(fd);
+  if (MAP_FAILED == m) {
+    err("%s(%d), mmap '%s' fail\n", __func__, s->idx, url);
+    return -EIO;
+  }
+  s->st40_fmd_ref = m;
+  s->st40_fmd_ref_size = i.st_size;
+  s->st40_fmd_ref_next = -1;
   return 0;
 }
 
@@ -109,6 +211,10 @@ static int app_rx_anc_uinit(struct st_app_rx_anc_session* s) {
   }
   st_pthread_mutex_destroy(&s->st40_wake_mutex);
   st_pthread_cond_destroy(&s->st40_wake_cond);
+  if (s->st40_fmd_ref) {
+    munmap(s->st40_fmd_ref, s->st40_fmd_ref_size);
+    s->st40_fmd_ref = NULL;
+  }
 
   return 0;
 }
@@ -155,6 +261,19 @@ static int app_rx_anc_init(struct st_app_context* ctx, st_json_ancillary_session
   if (anc && anc->enable_rtcp) ops.flags |= ST40_RX_FLAG_ENABLE_RTCP;
   st_pthread_mutex_init(&s->st40_wake_mutex, NULL);
   st_pthread_cond_init(&s->st40_wake_cond, NULL);
+  s->st40_fmd = anc && anc->info.fast_metadata;
+  if (s->st40_fmd) {
+    ops.flags |= ST40_RX_FLAG_FAST_METADATA;
+    s->st40_fmd_dit = anc->info.fmd_dit;
+    s->st40_fmd_k_bit = anc->info.fmd_k_bit;
+    if (!anc->info.anc_url[0])
+      info(
+          "%s(%d), no ancillary_url, the payload is not verified, only DIT, K-bit and "
+          "rate\n",
+          __func__, idx);
+    else if (app_rx_anc_fmd_open_ref(s, anc->info.anc_url) < 0)
+      return -EIO;
+  }
 
   handle = st40_rx_create(ctx->st, &ops);
   if (!handle) {
@@ -197,8 +316,8 @@ static int app_rx_anc_result(struct st_app_rx_anc_session* s) {
     /* A fully corrupt stream never reaches the result line below, so the reject
      * count has to be reported here or it is lost. */
     if (s->stat_pkt_invalid)
-      err("%s(%d), no valid packet, %d rejected on parity / checksum error\n", __func__,
-          idx, s->stat_pkt_invalid);
+      err("%s(%d), no valid packet, %d rejected as invalid\n", __func__, idx,
+          s->stat_pkt_invalid);
     return -EINVAL;
   }
 

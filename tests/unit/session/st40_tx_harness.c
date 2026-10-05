@@ -92,6 +92,7 @@ ut_txa_ctx* ut_txa_create(void) {
   ctx->session.pacing.frame_time = NS_PER_MS;
   ctx->session.pacing.max_onward_epochs = 3;
   ctx->session.fps_tm.sampling_clock_rate = ST10_VIDEO_SAMPLING_RATE_90K;
+  ctx->session.max_pkt_len = ST_PKT_MAX_ETHER_BYTES - sizeof(struct st_rfc8331_anc_hdr);
   ctx->session.ops.get_next_frame = ut_txa_get_next_frame;
   ctx->session.ops.notify_frame_done = ut_txa_notify_frame_done;
   ctx->session.ops.notify_frame_late = ut_txa_notify_frame_late;
@@ -357,4 +358,154 @@ uint64_t ut_txa_stat_unrecoverable_error(const ut_txa_ctx* ctx) {
 
 uint32_t ut_txa_rtp_time_stamp(const ut_txa_ctx* ctx) {
   return ctx->session.pacing.rtp_time_stamp;
+}
+
+void ut_txa_set_fmd(ut_txa_ctx* ctx, uint32_t fmd_dit, uint8_t fmd_k_bit) {
+  ctx->session.ops.flags |= ST40_TX_FLAG_FAST_METADATA;
+  ctx->session.ops.fmd_dit = fmd_dit;
+  ctx->session.ops.fmd_k_bit = fmd_k_bit;
+  ctx->session.max_pkt_len = ST_PKT_MAX_ETHER_BYTES - sizeof(struct st_fmd_hdr);
+}
+
+int ut_txa_init_hdr(ut_txa_ctx* ctx, uint8_t payload_type) {
+  struct st_tx_ancillary_session_impl* s = &ctx->session;
+  static const uint8_t dip[MTL_IP_ADDR_LEN] = {239, 1, 1, 1};
+
+  s->ops.payload_type = payload_type;
+  s->ops.flags |= ST40_TX_FLAG_USER_P_MAC;
+  memcpy(s->ops.dip_addr[MTL_SESSION_PORT_P], dip, sizeof(dip));
+  ctx->impl.inf[MTL_PORT_P].drv_info.flags |= MT_DRV_F_NOT_DPDK_PMD;
+  return tx_ancillary_session_init_hdr(&ctx->impl, &ctx->mgr, s, MTL_SESSION_PORT_P);
+}
+
+void ut_txa_set_frame_payload(ut_txa_ctx* ctx, uint8_t* data, uint32_t size) {
+  struct st_tx_ancillary_session_impl* s = &ctx->session;
+
+  ctx->frame.addr = &ctx->frame_data;
+  ctx->frame_data.data = data;
+  ctx->frame_data.data_size = size;
+  s->st40_frames = &ctx->frame;
+  s->st40_frames_cnt = 1;
+  s->st40_frame_idx = 0;
+  s->st40_total_pkts = 1;
+  s->st40_pkt_idx = 0;
+}
+
+void ut_txa_set_anc_meta(ut_txa_ctx* ctx, uint16_t udw_size, uint32_t meta_num) {
+  for (uint32_t i = 0; i < meta_num; i++) {
+    memset(&ctx->frame_data.meta[i], 0, sizeof(ctx->frame_data.meta[i]));
+    ctx->frame_data.meta[i].did = 0x41;
+    ctx->frame_data.meta[i].sdid = 0x05;
+    ctx->frame_data.meta[i].udw_size = udw_size;
+  }
+  ctx->frame_data.meta_num = meta_num;
+}
+
+void ut_txa_set_seq(ut_txa_ctx* ctx, uint16_t seq) {
+  ctx->session.st40_seq_id = seq;
+}
+
+struct rte_mbuf* ut_txa_alloc_mbuf(size_t room) {
+  struct rte_mbuf* m = rte_pktmbuf_alloc(ut_pool());
+  if (!m) return NULL;
+  if (room > m->buf_len) {
+    rte_pktmbuf_free(m);
+    return NULL;
+  }
+  m->data_off = (uint16_t)(m->buf_len - room);
+  return m;
+}
+
+void ut_txa_free_mbuf(struct rte_mbuf* m) {
+  rte_pktmbuf_free(m);
+}
+
+int ut_txa_build_packet(ut_txa_ctx* ctx, struct rte_mbuf* pkt) {
+  return tx_ancillary_session_build_packet(&ctx->session, pkt);
+}
+
+int ut_txa_build_rtp_packet(ut_txa_ctx* ctx, struct rte_mbuf* pkt) {
+  return tx_ancillary_session_build_rtp_packet(&ctx->session, pkt,
+                                               ctx->session.st40_anc_idx);
+}
+
+uint8_t* ut_txa_pkt_data(struct rte_mbuf* pkt) {
+  return rte_pktmbuf_mtod(pkt, uint8_t*);
+}
+
+uint32_t ut_txa_pkt_data_len(const struct rte_mbuf* pkt) {
+  return pkt->data_len;
+}
+
+uint32_t ut_txa_pkt_pkt_len(const struct rte_mbuf* pkt) {
+  return pkt->pkt_len;
+}
+
+void ut_txa_set_pkt_len(struct rte_mbuf* pkt, uint32_t len) {
+  pkt->data_len = len;
+  pkt->pkt_len = len;
+}
+
+size_t ut_txa_udp_hdr_len(void) {
+  return sizeof(struct mt_udp_hdr);
+}
+
+size_t ut_txa_fmd_hdr_len(void) {
+  return sizeof(struct st_fmd_hdr);
+}
+
+size_t ut_txa_chain_room(void) {
+  return ST_PKT_MAX_ETHER_BYTES - sizeof(struct mt_udp_hdr);
+}
+
+int ut_txa_stat_build_ret_code(const ut_txa_ctx* ctx) {
+  return ctx->session.stat_build_ret_code;
+}
+
+int ut_txa_err_anc_too_large(void) {
+  return -STI_FRAME_ANC_TOO_LARGE;
+}
+
+bool ut_txa_session_waiting_frame(const ut_txa_ctx* ctx) {
+  return ctx->session.st40_frame_stat == ST40_TX_STAT_WAIT_FRAME;
+}
+
+void ut_txa_set_rtp_level(ut_txa_ctx* ctx, bool interlaced) {
+  ctx->session.ops.type = ST40_TYPE_RTP_LEVEL;
+  ctx->session.ops.interlaced = interlaced;
+  ctx->session.ops.num_port = 1;
+}
+
+int ut_txa_rtp_update_packet(ut_txa_ctx* ctx, struct rte_mbuf* pkt) {
+  return tx_ancillary_session_rtp_update_packet(&ctx->impl, &ctx->session, pkt);
+}
+
+int ut_txa_build_packet_chain(ut_txa_ctx* ctx, struct rte_mbuf* pkt,
+                              struct rte_mbuf* rtp) {
+  return tx_ancillary_session_build_packet_chain(&ctx->impl, &ctx->session, pkt, rtp,
+                                                 MTL_SESSION_PORT_P);
+}
+
+uint64_t ut_txa_stat_interlace_first(const ut_txa_ctx* ctx) {
+  return ctx->session.port_user_stats.stat_interlace_first_field;
+}
+
+uint64_t ut_txa_stat_interlace_second(const ut_txa_ctx* ctx) {
+  return ctx->session.port_user_stats.stat_interlace_second_field;
+}
+
+int ut_txa_ops_check(uint32_t flags, uint32_t fmd_dit, uint8_t fmd_k_bit) {
+  struct st40_tx_ops ops;
+  static const uint8_t dip[MTL_IP_ADDR_LEN] = {239, 1, 1, 1};
+
+  memset(&ops, 0, sizeof(ops));
+  ops.num_port = 1;
+  memcpy(ops.dip_addr[MTL_SESSION_PORT_P], dip, sizeof(dip));
+  ops.type = ST40_TYPE_FRAME_LEVEL;
+  ops.framebuff_cnt = 1;
+  ops.get_next_frame = ut_txa_get_next_frame;
+  ops.flags = flags;
+  ops.fmd_dit = fmd_dit;
+  ops.fmd_k_bit = fmd_k_bit;
+  return tx_ancillary_ops_check(&ops);
 }
