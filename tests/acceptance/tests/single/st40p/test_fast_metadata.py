@@ -1,12 +1,13 @@
 # SPDX-License-Identifier: BSD-3-Clause
 # Copyright(c) 2026 Intel Corporation
-"""ST2110-41 fast metadata, carried by an ST40 ancillary session that opts in.
+"""ST2110-41 fast metadata, carried by an st40p (ST40 pipeline) session that opts in.
 
-RX passes only when every data item arrives at the expected rate with the
-DIT and K-bit TX set, zero padding, and the bytes of the file TX sends. RX
-also holds every packet to SMPTE ST 2110-41:2024: marker bit 0 and RTP
-version 2 (§5.2), no zero-length data item and a UDP datagram within the
-1460-byte limit (§5.4), and no more than 500 ms between packets (§5.1).
+Each pipeline frame is one data item. RX passes only when every data item
+arrives at the expected rate with the DIT and K-bit TX set, zero padding,
+and the bytes of the file TX sends, in order. RX also holds every item to
+SMPTE ST 2110-41:2024: marker bit 0 (§5.2) and no more than 500 ms between
+items (§5.1). The lib parses the packets, so it never hands RX a
+zero-length or truncated data item (§5.4).
 """
 
 import os
@@ -54,16 +55,15 @@ def _run(
     app, hosts, mtl_path, interfaces, test_time, payload, fail_on_error=True, **params
 ):
     params.setdefault("test_mode", "unicast")
-    params.setdefault("type_mode", "frame")
     params.setdefault("payload_type", 115)
     params.setdefault("fastmetadata_data_item_type", DIT)
     params.setdefault("fastmetadata_k_bit", 0)
-    params.setdefault("ancillary_fps", FPS)
+    params.setdefault("framerate", FPS)
     app.create_command(
-        session_type="ancillary",
+        session_type="st40p",
         fast_metadata=True,
         nic_port_list=interfaces,
-        ancillary_url=payload,
+        input_file=payload,
         test_time=test_time,
         **params,
     )
@@ -83,13 +83,13 @@ def _run(
         pytest.param(
             "ffmpeg",
             marks=pytest.mark.skip(
-                reason="FFmpeg plugin has no ST40 fast metadata session"
+                reason="FFmpeg plugin has no st40p fast metadata option"
             ),
         ),
         pytest.param(
             "gstreamer",
             marks=pytest.mark.skip(
-                reason="GStreamer plugin has no ST40 fast metadata session"
+                reason="GStreamer st40p plugin has no fast metadata option"
             ),
         ),
     ],
@@ -104,7 +104,7 @@ def test_fast_metadata_basic(
     test_config,
     fmd_payload,
 ):
-    """A unicast frame-level session delivers every data item intact."""
+    """A unicast session delivers every data item intact."""
     interfaces = setup_interfaces.get_interfaces_list_single(
         test_config.get("interface_type", "VF")
     )
@@ -118,11 +118,7 @@ def test_fast_metadata_basic(
     )
 
 
-@pytest.mark.parametrize(
-    "test_mode, type_mode",
-    [("multicast", "frame"), ("unicast", "rtp"), ("multicast", "rtp")],
-)
-def test_fast_metadata_type_mode(
+def test_fast_metadata_multicast(
     app_factory,
     hosts,
     mtl_path,
@@ -130,10 +126,8 @@ def test_fast_metadata_type_mode(
     test_time,
     test_config,
     fmd_payload,
-    test_mode,
-    type_mode,
 ):
-    """Frame- and RTP-level sessions deliver every data item intact."""
+    """A multicast session delivers every data item intact."""
     interfaces = setup_interfaces.get_interfaces_list_single(
         test_config.get("interface_type", "VF")
     )
@@ -144,8 +138,7 @@ def test_fast_metadata_type_mode(
         interfaces,
         test_time,
         fmd_payload,
-        test_mode=test_mode,
-        type_mode=type_mode,
+        test_mode="multicast",
     )
 
 
@@ -153,7 +146,6 @@ def test_fast_metadata_type_mode(
     "fps",
     ["p23", "p24", "p25", "p29", "p30", "p50", "p59", "p60", "p100", "p119", "p120"],
 )
-@pytest.mark.parametrize("type_mode", ["frame", "rtp"])
 def test_fast_metadata_fps(
     app_factory,
     hosts,
@@ -163,7 +155,6 @@ def test_fast_metadata_fps(
     test_config,
     fmd_payload,
     fps,
-    type_mode,
 ):
     """Data items are paced at every supported frame rate.
 
@@ -180,15 +171,13 @@ def test_fast_metadata_fps(
         interfaces,
         test_time,
         fmd_payload,
-        type_mode=type_mode,
-        ancillary_fps=fps,
+        framerate=fps,
     )
 
 
 @pytest.mark.parametrize(
     "dit", list(ALLOCATABLE_DITS.values()), ids=list(ALLOCATABLE_DITS)
 )
-@pytest.mark.parametrize("type_mode", ["frame", "rtp"])
 def test_fast_metadata_data_item_type(
     app_factory,
     hosts,
@@ -198,7 +187,6 @@ def test_fast_metadata_data_item_type(
     test_config,
     fmd_payload,
     dit,
-    type_mode,
 ):
     """A Data Item Type from each range a sender may use reaches RX unchanged."""
     interfaces = setup_interfaces.get_interfaces_list_single(
@@ -211,7 +199,6 @@ def test_fast_metadata_data_item_type(
         interfaces,
         test_time,
         fmd_payload,
-        type_mode=type_mode,
         fastmetadata_data_item_type=dit,
     )
 
@@ -247,7 +234,6 @@ def test_fast_metadata_reserved_data_item_type_rejected(
 
 
 @pytest.mark.parametrize("k_bit", [0, 1])
-@pytest.mark.parametrize("type_mode", ["frame", "rtp"])
 def test_fast_metadata_k_bit(
     app_factory,
     hosts,
@@ -257,7 +243,6 @@ def test_fast_metadata_k_bit(
     test_config,
     fmd_payload,
     k_bit,
-    type_mode,
 ):
     """The K-bit reaches RX unchanged and does not disturb the DIT."""
     interfaces = setup_interfaces.get_interfaces_list_single(
@@ -270,7 +255,6 @@ def test_fast_metadata_k_bit(
         interfaces,
         test_time,
         fmd_payload,
-        type_mode=type_mode,
         fastmetadata_k_bit=k_bit,
     )
 
@@ -278,7 +262,6 @@ def test_fast_metadata_k_bit(
 @pytest.mark.parametrize(
     "payload_type", [96, 115, 127], ids=["dynamic_min", "default", "dynamic_max"]
 )
-@pytest.mark.parametrize("type_mode", ["frame", "rtp"])
 def test_fast_metadata_payload_type(
     app_factory,
     hosts,
@@ -288,7 +271,6 @@ def test_fast_metadata_payload_type(
     test_config,
     fmd_payload,
     payload_type,
-    type_mode,
 ):
     """RX filters on the configured RTP payload type, across the dynamic range."""
     interfaces = setup_interfaces.get_interfaces_list_single(
@@ -301,7 +283,6 @@ def test_fast_metadata_payload_type(
         interfaces,
         test_time,
         fmd_payload,
-        type_mode=type_mode,
         payload_type=payload_type,
     )
 
@@ -336,7 +317,6 @@ def test_fast_metadata_static_payload_type_rejected(
     app.assert_rejected(STATIC_PAYLOAD_TYPE_ERROR)
 
 
-@pytest.mark.parametrize("type_mode", ["frame", "rtp"])
 def test_fast_metadata_no_chain(
     app_factory,
     hosts,
@@ -345,7 +325,6 @@ def test_fast_metadata_no_chain(
     test_time,
     test_config,
     fmd_payload,
-    type_mode,
 ):
     """The copy path builds the same packets as the mbuf-chain path."""
     interfaces = setup_interfaces.get_interfaces_list_single(
@@ -358,12 +337,10 @@ def test_fast_metadata_no_chain(
         interfaces,
         test_time,
         fmd_payload,
-        type_mode=type_mode,
         tx_no_chain=True,
     )
 
 
-@pytest.mark.parametrize("type_mode", ["frame", "rtp"])
 def test_fast_metadata_redundant(
     app_factory,
     hosts,
@@ -371,7 +348,6 @@ def test_fast_metadata_redundant(
     setup_interfaces: InterfaceSetup,
     test_time,
     fmd_payload,
-    type_mode,
 ):
     """An ST 2022-7 session merges both legs into one intact stream."""
     interfaces = setup_interfaces.get_interfaces_list_single("VF", count=4)
@@ -382,7 +358,6 @@ def test_fast_metadata_redundant(
         interfaces,
         test_time,
         fmd_payload,
-        type_mode=type_mode,
         test_mode="multicast",
         redundant=True,
         source_ip=ip_pools.tx[0],

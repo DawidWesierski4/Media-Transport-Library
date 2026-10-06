@@ -55,7 +55,11 @@ ninja -C build
 Once the harnesses build, `build/tests/fuzz/` holds these targets:
 
 - `st40_rx_rtp_fuzz` – feeds arbitrary RTP payloads through
-  `rx_ancillary_session_handle_pkt`, using a lightweight DPDK/EAL bootstrap.
+  `rx_ancillary_session_handle_pkt`, using a lightweight DPDK/EAL bootstrap. Bit 0 of
+  input byte 0 (the Ethernet destination MAC, which the handler never reads) selects
+  the FRAME_LEVEL + `ST40_RX_FLAG_FAST_METADATA` path with a small frame pool; clear
+  runs the RTP_LEVEL RFC 8331 path. Multicast destination MACs (`01:00:5e:…`) set that
+  bit, so such seeds take the fast metadata path.
 - `st40_ancillary_helpers_fuzz` – targets the pure helper functions in
   `st_ancillary.c` (`st40_set_udw`, `st40_get_udw`, parity helpers, checksum, etc.).
 - `st30_rx_frame_fuzz` – injects fuzzed RFC3550 audio RTP packets into the

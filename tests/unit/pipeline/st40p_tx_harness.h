@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: BSD-3-Clause
  * Copyright(c) 2026 Intel Corporation
  *
- * C header for ST40p (ancillary) TX pipeline-layer concurrency unit tests.
+ * C header for ST40p (ancillary) TX pipeline-layer unit tests.
  *
  * Exposes the two role-halves of the lock-free TX framebuffer ring so a
  * gtest can drive them from independent threads:
@@ -9,11 +9,10 @@
  *   - consumer (transport):  next_frame (READY->IN_TRANSMITTING) /
  *                            frame_done (->FREE)
  *
- * The harness bypasses create_transport: there is no real DPDK session, the
- * framebuffers are plain heap memory and the ctx is hand-initialised into the
- * "ready" state. This isolates the claim/lifecycle state machine so the test
- * can hammer it with many threads and assert single-ownership + conservation +
- * deadlock-freedom.
+ * The ctx is hand-initialised into the "ready" state without a transport and
+ * the framebuffers are plain heap memory. This isolates the claim/lifecycle
+ * state machine so the test can hammer it with many threads and assert
+ * single-ownership + conservation + deadlock-freedom.
  */
 
 #ifndef _ST40P_TX_PIPELINE_HARNESS_H_
@@ -92,6 +91,19 @@ int ut40p_tx_all_free(const ut40p_tx_ctx* ctx);
 int ut40p_tx_frame_stat(const ut40p_tx_ctx* ctx, int i);
 
 uint64_t ut40p_tx_stat_frames_sent(const ut40p_tx_ctx* ctx);
+
+/* Set the st40p ops flags the put/next/done paths see. */
+void ut40p_tx_ctx_set_flags(ut40p_tx_ctx* ctx, uint32_t flags);
+
+/* The transport frame put_frame fills for framebuffer idx. */
+const struct st40_frame* ut40p_tx_anc_frame(const ut40p_tx_ctx* ctx, int idx);
+
+/**
+ * Run tx_st40p_create_transport() with `ops` against a stub st40_tx_create() and copy
+ * the st40_tx_ops it was handed into *out.
+ */
+int ut40p_tx_create_transport(ut40p_tx_ctx* ctx, const struct st40p_tx_ops* ops,
+                              struct st40_tx_ops* out);
 
 #ifdef __cplusplus
 }

@@ -17,6 +17,8 @@
   * Breaking: `st_tx_sessions_queue_cnt()` and `st_rx_sessions_queue_cnt()` drop their st41 argument
   * Breaking (ABI): `struct st_var_info` drops `st41_tx_sessions_cnt` and `st41_rx_sessions_cnt`, so applications reading it must be rebuilt
   * Fast metadata follows ST 2110-41: the marker bit is 0, an empty frame is sent as a zero-item packet, and TX create rejects a reserved Data Item Type (0x300000-0x3FEFFF) or a static payload type (1-95)
+  * st40p: add `ST40P_TX_FLAG_FAST_METADATA` and `ST40P_RX_FLAG_FAST_METADATA`; ST40 RX frame level now accepts fast metadata and delivers each data item as its own frame
+  * Breaking (ABI): `struct st40p_tx_ops`, `struct st40_frame_info` and `struct st40_rx_frame_meta` gain `fmd_dit` and `fmd_k_bit`, so applications using them must be rebuilt
 * st40: `st40_rx_get_mbuf()` takes `len` from the UDP header, so it no longer counts Ethernet padding
 * Stats: add per-port RX stats with reorder and duplicate counters, and frame-level counters
 * RTCP: bound NACK parsing and retransmit work; count invalid RTCP packets per drop reason

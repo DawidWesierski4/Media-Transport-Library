@@ -1,14 +1,17 @@
 /* SPDX-License-Identifier: BSD-3-Clause
  * Copyright(c) 2026 Intel Corporation
  *
- * C harness for ST40p (ancillary) TX pipeline-layer concurrency unit tests.
- * Includes the production translation unit so the file-local transport
- * callbacks (tx_st40p_next_frame / tx_st40p_frame_done) are reachable, and
- * hand-initialises the ctx so create_transport is bypassed.
+ * C harness for ST40p (ancillary) TX pipeline-layer unit tests.
+ * Includes the production translation unit so its file-local functions are
+ * reachable, and hand-initialises the ctx without a transport. st40_tx_create()
+ * and st40_tx_get_framebuffer() are stubbed, so create_transport can run alone.
  */
 
 #include <stdlib.h>
 #include <string.h>
+
+#define st40_tx_create ut40p_tx_create
+#define st40_tx_get_framebuffer ut40p_tx_get_framebuffer
 
 #undef MTL_HAS_USDT
 #pragma GCC diagnostic push
@@ -16,6 +19,9 @@
 #pragma GCC diagnostic ignored "-Wunused-but-set-variable"
 #include "st2110/pipeline/st40_pipeline_tx.c"
 #pragma GCC diagnostic pop
+
+#undef st40_tx_create
+#undef st40_tx_get_framebuffer
 
 #include "common/ut_common.h"
 
@@ -29,6 +35,20 @@ struct ut40p_tx_ctx {
 };
 
 #include "pipeline/st40p_tx_harness.h"
+
+static struct st40_tx_ops g_created_ops;
+
+/* The handle is the pipeline ctx, so get_framebuffer hands back its own anc frames. */
+st40_tx_handle ut40p_tx_create(mtl_handle mt, struct st40_tx_ops* ops) {
+  (void)mt;
+  g_created_ops = *ops;
+  return (st40_tx_handle)ops->priv;
+}
+
+void* ut40p_tx_get_framebuffer(st40_tx_handle handle, uint16_t idx) {
+  struct st40p_tx_ctx* p = (struct st40p_tx_ctx*)handle;
+  return p->framebuffs[idx].anc_frame;
+}
 
 int ut40p_tx_init(void) {
   return ut_eal_init();
@@ -154,4 +174,21 @@ int ut40p_tx_frame_stat(const ut40p_tx_ctx* ctx, int i) {
 
 uint64_t ut40p_tx_stat_frames_sent(const ut40p_tx_ctx* ctx) {
   return ctx->pipeline.stat_frames_sent;
+}
+
+void ut40p_tx_ctx_set_flags(ut40p_tx_ctx* ctx, uint32_t flags) {
+  ctx->pipeline.ops.flags = flags;
+}
+
+const struct st40_frame* ut40p_tx_anc_frame(const ut40p_tx_ctx* ctx, int idx) {
+  return &ctx->anc_frames[idx];
+}
+
+int ut40p_tx_create_transport(ut40p_tx_ctx* ctx, const struct st40p_tx_ops* ops,
+                              struct st40_tx_ops* out) {
+  struct st40p_tx_ops copy = *ops;
+  memset(&g_created_ops, 0, sizeof(g_created_ops));
+  int ret = tx_st40p_create_transport(&ctx->impl, &ctx->pipeline, &copy);
+  *out = g_created_ops;
+  return ret;
 }
