@@ -466,6 +466,8 @@ Probes in `lib/src/mt_usdt_provider.d`, compiled when `MTL_HAS_USDT`. Attach wit
 | `sys` | `log_msg`, `tasklet_time_measure` | Logging, tasklet timing |
 | `ptp` | `ptp_msg`, `ptp_result` | PTP timestamps, sync delta |
 | `st20`/`st22`/`st30` | `tx_frame_next/done`, `rx_frame_available/put` | Session frame lifecycle |
+| `st40` | `tx_frame_next/done`, `rx_mbuf_available/put` | Session packet lifecycle |
+| `st20`/`st30`/`st40` | `rx_pcap_dump` | Attach to dump RX packets to pcapng from the tasklet; VF-to-VF traffic never reaches the PF's tcpdump |
 | `st20p`/`st22p`/`st30p`/`st40p` | `tx_frame_get/put/drop`, `rx_frame_get/put` | Pipeline frame transitions |
 
 Several probes are **attach-to-enable**: zero cost until tracing tool attaches.

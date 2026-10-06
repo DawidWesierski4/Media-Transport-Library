@@ -9,7 +9,7 @@
  * can be inspected directly via the `ut40_drain_paused` RAII guard plus
  * `ut40_ring_dequeue_markers()`.
  *
- * Two feeder families are exposed:
+ * Three feeder families are exposed:
  *
  *   ut40_feed_*                — call the per-packet handler directly.
  *                                Use to assert on filter/state behaviour.
@@ -17,6 +17,8 @@
  *                                the production tasklet uses. Use whenever
  *                                the test asserts on per-port `err_packets`
  *                                or `packets` accounting.
+ *   ut40_tasklet_*             — run the production tasklet over stub RX
+ *                                queues. Use for the USDT pcap dump.
  */
 
 #ifndef _ST40_SESSION_HARNESS_H_
@@ -290,6 +292,39 @@ int ut40_feed_pkt_anc0_hw_ts(ut_test_ctx* ctx, uint16_t seq, uint32_t ts, int ma
 int ut40_feed_multi_anc_pkt(ut_test_ctx* ctx, uint16_t seq, uint32_t ts, int marker,
                             enum mtl_session_port port, const uint16_t* udw_sizes,
                             uint8_t anc_count);
+
+/* Hot-plug, or remove, the net_null ethdev a pcap dump records as its interface. The
+ * unit EAL has no ethdev ports, so call these from SetUpTestSuite/TearDownTestSuite and
+ * leave none behind. ut40_null_port_add() returns 0 on success. */
+int ut40_null_port_add(void);
+void ut40_null_port_remove(void);
+/* True if this DPDK can write pcapng with RX timestamps, i.e. the dump can run. */
+bool ut40_has_pcapng(void);
+
+/* Give every session port a stub RX queue for the tasklet to burst from, on the
+ * net_null port. Needs ut40_null_port_add(); returns 0 on success. */
+int ut40_tasklet_setup(ut_test_ctx* ctx);
+/* Queue `len` RTP bytes (behind the ut40_feed_rtp_bytes headers) on `port`, then run
+ * one tasklet pass. */
+int ut40_tasklet_rx_rtp_bytes(ut_test_ctx* ctx, const uint8_t* rtp, uint16_t len,
+                              enum mtl_session_port port);
+/* Run one tasklet pass with nothing queued. */
+void ut40_tasklet_run(ut_test_ctx* ctx);
+/* Release the session through uinit, leaving the shared ring alone. Real session free
+ * detaches first, which also runs the stat pass, so a tracer sees a second fire there. */
+void ut40_session_uinit(ut_test_ctx* ctx);
+
+/* The rx_pcap_dump probe as an attached tracer sees it: fires while detached are lost. */
+void ut40_usdt_rx_pcap_dump_reset(void);
+void ut40_usdt_attach_rx_pcap_dump(bool attached);
+int ut40_usdt_rx_pcap_dump_fires(enum mtl_session_port port);
+uint32_t ut40_usdt_rx_pcap_dump_pkts(enum mtl_session_port port);
+const char* ut40_usdt_rx_pcap_dump_file(enum mtl_session_port port);
+/* Name of the pcap file the session opened on `port`, "" if none. */
+const char* ut40_pcap_file_name(const ut_test_ctx* ctx, enum mtl_session_port port);
+/* Make the session's mt_pcap_open() fail until the next ut40_usdt_rx_pcap_dump_reset().
+ */
+void ut40_pcap_open_fail(bool fail);
 
 #ifdef __cplusplus
 }

@@ -27,9 +27,27 @@ static uint32_t g_usdt_mbuf_data_size = UINT32_MAX;
 
 #define mt_rxq_get ut40_rxq_get
 #define mt_rxq_put ut40_rxq_put
+#define mt_rxq_burst ut40_rxq_burst
+
+#include "mt_pcap.h"
+#ifdef MT_HAS_PCAPNG_TS
+static struct mt_pcap* ut40_pcap_open(struct mtl_main_impl* impl, enum mtl_port port,
+                                      int fd);
+#define mt_pcap_open ut40_pcap_open
+#endif
+
+static bool g_usdt_pcap_attached;
+static void ut40_usdt_on_rx_pcap_dump(int s_port, const char* file, uint32_t pkts);
+#undef MT_USDT_ST40_RX_PCAP_DUMP_ENABLED
+#define MT_USDT_ST40_RX_PCAP_DUMP_ENABLED() g_usdt_pcap_attached
+#undef MT_USDT_ST40_RX_PCAP_DUMP
+#define MT_USDT_ST40_RX_PCAP_DUMP(m_idx, s_idx, s_port, file, pkts) \
+  ut40_usdt_on_rx_pcap_dump(s_port, file, pkts)
 #include "st2110/st_rx_ancillary_session.c"
 #undef mt_rxq_get
 #undef mt_rxq_put
+#undef mt_rxq_burst
+#undef mt_pcap_open
 
 _Static_assert(
     __builtin_types_compatible_p(typeof(((struct st_rx_anc_frame_slot*)0)->state),
@@ -70,6 +88,69 @@ struct mt_rxq_entry* ut40_rxq_get(struct mtl_main_impl* impl, enum mtl_port port
 int ut40_rxq_put(struct mt_rxq_entry* entry) {
   (void)entry;
   return 0;
+}
+
+static struct mt_rxq_entry g_tasklet_rxq[MTL_SESSION_PORT_MAX];
+static struct rte_mbuf* g_tasklet_rx_mbuf[MTL_SESSION_PORT_MAX];
+
+uint16_t ut40_rxq_burst(struct mt_rxq_entry* entry, struct rte_mbuf** rx_pkts,
+                        const uint16_t nb_pkts) {
+  for (int p = 0; p < MTL_SESSION_PORT_MAX; p++) {
+    if (entry != &g_tasklet_rxq[p] || !nb_pkts || !g_tasklet_rx_mbuf[p]) continue;
+    rx_pkts[0] = g_tasklet_rx_mbuf[p];
+    g_tasklet_rx_mbuf[p] = NULL;
+    return 1;
+  }
+  return 0;
+}
+
+/* ── pcap open stand-in ───────────────────────────────────────────────── */
+
+static bool g_pcap_open_fail;
+
+#ifdef MT_HAS_PCAPNG_TS
+static struct mt_pcap* ut40_pcap_open(struct mtl_main_impl* impl, enum mtl_port port,
+                                      int fd) {
+  if (g_pcap_open_fail) return NULL;
+  return mt_pcap_open(impl, port, fd);
+}
+#endif
+
+/* ── USDT rx_pcap_dump stand-in, seen only while "attached" ───────────── */
+
+static int g_usdt_pcap_fires[MTL_SESSION_PORT_MAX];
+static uint32_t g_usdt_pcap_pkts[MTL_SESSION_PORT_MAX];
+static char g_usdt_pcap_file[MTL_SESSION_PORT_MAX][MTL_PCAP_FILE_MAX_LEN];
+
+static void ut40_usdt_on_rx_pcap_dump(int s_port, const char* file, uint32_t pkts) {
+  if (!g_usdt_pcap_attached) return;
+  g_usdt_pcap_fires[s_port]++;
+  g_usdt_pcap_pkts[s_port] = pkts;
+  snprintf(g_usdt_pcap_file[s_port], sizeof(g_usdt_pcap_file[s_port]), "%s", file);
+}
+
+void ut40_usdt_rx_pcap_dump_reset(void) {
+  g_usdt_pcap_attached = false;
+  g_pcap_open_fail = false;
+  memset(g_usdt_pcap_fires, 0, sizeof(g_usdt_pcap_fires));
+  memset(g_usdt_pcap_pkts, 0, sizeof(g_usdt_pcap_pkts));
+  memset(g_usdt_pcap_file, 0, sizeof(g_usdt_pcap_file));
+}
+
+void ut40_usdt_attach_rx_pcap_dump(bool attached) {
+  g_usdt_pcap_attached = attached;
+}
+
+int ut40_usdt_rx_pcap_dump_fires(enum mtl_session_port port) {
+  return g_usdt_pcap_fires[port];
+}
+
+uint32_t ut40_usdt_rx_pcap_dump_pkts(enum mtl_session_port port) {
+  return g_usdt_pcap_pkts[port];
+}
+
+const char* ut40_usdt_rx_pcap_dump_file(enum mtl_session_port port) {
+  return g_usdt_pcap_file[port];
 }
 
 /* ── PTP time stub ────────────────────────────────────────────────────── */
@@ -297,15 +378,14 @@ int ut40_feed_rtp_bytes(ut_test_ctx* ctx, const uint8_t* rtp, uint16_t len,
   return ut40_feed_rtp_bytes_padded(ctx, rtp, len, 0, port);
 }
 
-static int ut40_feed_rtp_bytes_full(ut_test_ctx* ctx, const uint8_t* rtp, uint16_t len,
-                                    uint16_t eth_pad, uint16_t udp_payload_len,
-                                    enum mtl_session_port port) {
+static struct rte_mbuf* make_rtp_bytes_mbuf(const uint8_t* rtp, uint16_t len,
+                                            uint16_t eth_pad, uint16_t udp_payload_len) {
   struct rte_mbuf* m = rte_pktmbuf_alloc(ut_pool());
   uint16_t room = RTE_MAX(len + eth_pad, udp_payload_len);
-  if (!m) return -ENOMEM;
+  if (!m) return NULL;
   if (rte_pktmbuf_tailroom(m) < sizeof(struct mt_udp_hdr) + room) {
     rte_pktmbuf_free(m);
-    return -ENOSPC;
+    return NULL;
   }
 
   struct mt_udp_hdr* hdr = rte_pktmbuf_mtod(m, struct mt_udp_hdr*);
@@ -321,6 +401,14 @@ static int ut40_feed_rtp_bytes_full(ut_test_ctx* ctx, const uint8_t* rtp, uint16
   }
   m->data_len = sizeof(*hdr) + len + eth_pad;
   m->pkt_len = m->data_len;
+  return m;
+}
+
+static int ut40_feed_rtp_bytes_full(ut_test_ctx* ctx, const uint8_t* rtp, uint16_t len,
+                                    uint16_t eth_pad, uint16_t udp_payload_len,
+                                    enum mtl_session_port port) {
+  struct rte_mbuf* m = make_rtp_bytes_mbuf(rtp, len, eth_pad, udp_payload_len);
+  if (!m) return -ENOMEM;
 
   int rc = rx_ancillary_session_handle_pkt(&ctx->impl, &ctx->session, m, port);
   rte_pktmbuf_free(m);
@@ -855,6 +943,79 @@ int ut40_ring_dequeue_markers(int* out_count, bool* out_has_marker) {
     rte_pktmbuf_free(pkt);
   }
   return 0;
+}
+
+static const char g_null_port_name[] = "net_null_ut40";
+static int g_null_port_id = -1;
+
+int ut40_null_port_add(void) {
+  uint16_t port_id;
+
+  if (g_null_port_id >= 0) return 0;
+  if (ut40_init() < 0) return -EIO;
+  if (rte_eal_hotplug_add("vdev", g_null_port_name, "") < 0) return -ENODEV;
+  if (rte_eth_dev_get_port_by_name(g_null_port_name, &port_id) < 0) {
+    rte_eal_hotplug_remove("vdev", g_null_port_name);
+    return -ENODEV;
+  }
+  g_null_port_id = port_id;
+  return 0;
+}
+
+void ut40_null_port_remove(void) {
+  if (g_null_port_id < 0) return;
+  rte_eal_hotplug_remove("vdev", g_null_port_name);
+  g_null_port_id = -1;
+}
+
+bool ut40_has_pcapng(void) {
+#ifdef MT_HAS_PCAPNG_TS
+  return true;
+#else
+  return false;
+#endif
+}
+
+int ut40_tasklet_setup(ut_test_ctx* ctx) {
+  if (g_null_port_id < 0) return -ENODEV;
+
+  for (int i = 0; i < MTL_SESSION_PORT_MAX; i++) {
+    rte_pktmbuf_free(g_tasklet_rx_mbuf[i]);
+    g_tasklet_rx_mbuf[i] = NULL;
+  }
+  ctx->impl.user_para.num_ports = ctx->session.ops.num_port;
+  for (int i = 0; i < ctx->session.ops.num_port; i++) {
+    ctx->impl.inf[i].port_id = g_null_port_id;
+    ctx->session.port_maps[i] = (enum mtl_port)i;
+    ctx->session.rxq[i] = &g_tasklet_rxq[i];
+  }
+  return 0;
+}
+
+int ut40_tasklet_rx_rtp_bytes(ut_test_ctx* ctx, const uint8_t* rtp, uint16_t len,
+                              enum mtl_session_port port) {
+  struct rte_mbuf* m = make_rtp_bytes_mbuf(rtp, len, 0, len);
+  if (!m) return -ENOMEM;
+  g_tasklet_rx_mbuf[port] = m;
+  ut40_tasklet_run(ctx);
+  return 0;
+}
+
+void ut40_tasklet_run(ut_test_ctx* ctx) {
+  rx_ancillary_session_tasklet(&ctx->session);
+}
+
+const char* ut40_pcap_file_name(const ut_test_ctx* ctx, enum mtl_session_port port) {
+  return ctx->session.pcap[port].file_name;
+}
+
+void ut40_pcap_open_fail(bool fail) {
+  g_pcap_open_fail = fail;
+}
+
+void ut40_session_uinit(ut_test_ctx* ctx) {
+  ctx->session.packet_ring = NULL;
+  rx_ancillary_session_uinit(&ctx->impl, &ctx->session);
 }
 
 int ut40_ops_check(enum st40_type type, uint32_t flags) {

@@ -7,6 +7,7 @@
 #include "../datapath/mt_queue.h"
 #include "../mt_handle_guard.h"
 #include "../mt_log.h"
+#include "../mt_pcap.h"
 #include "../mt_stat.h"
 #include "st_ancillary_transmitter.h"
 #include "st_rx_common.h"
@@ -865,6 +866,66 @@ static void rx_ancillary_session_reset(struct st_rx_ancillary_session_impl* s,
   s->f_mismatch_warn_last_ns = 0;
 }
 
+static void rx_anc_stop_pcap(struct st_rx_ancillary_session_impl* s,
+                             enum mtl_session_port s_port) {
+  struct mt_rx_pcap* pcap = &s->pcap[s_port];
+
+  if (!pcap->pcap) return;
+
+  info("%s(%d,%d), dumped %u packets to %s, dropped %u packets\n", __func__, s->idx,
+       s_port, pcap->dumped_pkts, pcap->file_name, pcap->dropped_pkts);
+  MT_USDT_ST40_RX_PCAP_DUMP(s->mgr->idx, s->idx, s_port, pcap->file_name,
+                            pcap->dumped_pkts);
+  pcap->required_pkts = 0;
+  mt_pcap_close(pcap->pcap);
+  pcap->pcap = NULL;
+}
+
+static void rx_anc_start_pcap(struct st_rx_ancillary_session_impl* s,
+                              enum mtl_session_port s_port, uint32_t max_dump_packets) {
+  int idx = s->idx;
+  enum mtl_port port = mt_port_logic2phy(s->port_maps, s_port);
+  struct mt_rx_pcap* pcap = &s->pcap[s_port];
+
+  if (pcap->pcap) {
+    err("%s(%d,%d), pcap dump already started\n", __func__, idx, s_port);
+    return;
+  }
+
+  snprintf(pcap->file_name, sizeof(pcap->file_name), "st40rx_s%dp%d_%u_XXXXXX.pcapng",
+           idx, s_port, max_dump_packets);
+  int fd = mt_mkstemps(pcap->file_name, strlen(".pcapng"));
+  if (fd < 0) {
+    err("%s(%d,%d), failed to create pcap file %s\n", __func__, idx, s_port,
+        pcap->file_name);
+    return;
+  }
+  pcap->pcap = mt_pcap_open(s->mgr->parent, port, fd);
+  if (!pcap->pcap) {
+    err("%s(%d,%d), failed to open pcap file %s\n", __func__, idx, s_port,
+        pcap->file_name);
+    close(fd);
+    remove(pcap->file_name);
+    return;
+  }
+
+  pcap->dumped_pkts = 0;
+  pcap->dropped_pkts = 0;
+  pcap->required_pkts = max_dump_packets;
+  info("%s(%d,%d), pcap %s started, required dump pkts %u\n", __func__, idx, s_port,
+       pcap->file_name, max_dump_packets);
+}
+
+static void rx_anc_dump_pcap(struct st_rx_ancillary_session_impl* s,
+                             struct rte_mbuf** mbufs, uint16_t nb,
+                             enum mtl_session_port s_port) {
+  enum mtl_port port = mt_port_logic2phy(s->port_maps, s_port);
+  struct mt_rx_pcap* pcap = &s->pcap[s_port];
+  uint16_t dump = mt_pcap_dump(s->mgr->parent, port, pcap->pcap, mbufs, nb);
+  pcap->dumped_pkts += dump;
+  pcap->dropped_pkts += nb - dump;
+}
+
 static int rx_ancillary_session_handle_mbuf(void* priv, struct rte_mbuf** mbuf,
                                             uint16_t nb) {
   struct st_rx_session_priv* s_priv = priv;
@@ -875,6 +936,15 @@ static int rx_ancillary_session_handle_mbuf(void* priv, struct rte_mbuf** mbuf,
   if (!s->attached) {
     dbg("%s(%d,%d), session not ready\n", __func__, s->idx, s_port);
     return -EIO;
+  }
+
+  struct mt_rx_pcap* pcap = &s->pcap[s_port];
+  if (pcap->required_pkts) {
+    if (pcap->dumped_pkts < pcap->required_pkts)
+      rx_anc_dump_pcap(s, mbuf, RTE_MIN(nb, pcap->required_pkts - pcap->dumped_pkts),
+                       s_port);
+    else
+      rx_anc_stop_pcap(s, s_port);
   }
 
   for (uint16_t i = 0; i < nb; i++) {
@@ -893,6 +963,18 @@ static int rx_ancillary_session_tasklet(struct st_rx_ancillary_session_impl* s) 
 
   for (int s_port = 0; s_port < num_port; s_port++) {
     if (!s->rxq[s_port]) continue;
+
+    struct mt_rx_pcap* pcap = &s->pcap[s_port];
+    if (MT_USDT_ST40_RX_PCAP_DUMP_ENABLED()) {
+      if (!pcap->usdt_dump) {
+        /* RX ops carry no fps: 5 s of a 60 fps stream at one packet per frame */
+        rx_anc_start_pcap(s, s_port, 5 * 60);
+        pcap->usdt_dump = true;
+      }
+    } else if (pcap->usdt_dump) {
+      rx_anc_stop_pcap(s, s_port);
+      pcap->usdt_dump = false;
+    }
 
     rv = mt_rxq_burst(s->rxq[s_port], &mbuf[0], ST_RX_ANCILLARY_BURST_SIZE);
     if (rv) {
@@ -1109,6 +1191,7 @@ static int rx_ancillary_session_uinit_sw(struct st_rx_ancillary_session_impl* s)
 
 static int rx_ancillary_session_uinit(struct mtl_main_impl* impl,
                                       struct st_rx_ancillary_session_impl* s) {
+  for (int s_port = 0; s_port < s->ops.num_port; s_port++) rx_anc_stop_pcap(s, s_port);
   rx_ancillary_session_uinit_mcast(impl, s);
   rx_ancillary_session_uinit_sw(s);
   rx_ancillary_session_uinit_hw(s);
@@ -1335,6 +1418,14 @@ static void rx_ancillary_session_stat(struct st_rx_ancillary_session_impl* s) {
     notice("RX_ANC_SESSION(%d): notify max %uus\n", idx, s->stat_max_notify_us);
   }
   s->stat_max_notify_us = 0;
+
+  for (int s_port = 0; s_port < s->ops.num_port; s_port++) {
+    struct mt_rx_pcap* pcap = &s->pcap[s_port];
+    if (pcap->pcap) {
+      MT_USDT_ST40_RX_PCAP_DUMP(s->mgr->idx, idx, s_port, pcap->file_name,
+                                pcap->dumped_pkts);
+    }
+  }
 }
 
 static int rx_ancillary_session_detach(struct mtl_main_impl* impl,

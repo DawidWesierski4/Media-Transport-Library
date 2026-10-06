@@ -33,6 +33,11 @@ fast metadata mode (`session/st40_tx_harness.c`), are covered here.
 | Determinism         | Synthetic input; some cases spawn threads                   |
 | Isolation           | One `ut_eal_init()` per process; per-test ring/state reset  |
 
+`ut_eal_init()` starts EAL with `--no-huge --no-shconf -c1 -n1 --no-pci` and no `--vdev`, so the
+process has no ethdev ports. A suite that needs one hot-plugs it in `SetUpTestSuite()` and removes
+it in `TearDownTestSuite()`, as `St40RxPcapDumpTest` does with `net_null_ut40`, so no later case
+sees it.
+
 If a test fails it's a real defect, unless a case with a wall-clock budget ran
 over it under load — an overrun that reproduces on an idle box is a defect. Only the
 eight `*Concurrency*` suites, `St20PipelineTxBlocking`, the three

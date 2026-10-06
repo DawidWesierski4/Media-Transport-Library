@@ -630,6 +630,8 @@ provider st40 {
   probe rx_mbuf_available(int m_idx, int s_idx, void* mbuf, uint32_t tmstamp, uint32_t data_size);
   probe rx_mbuf_enqueue_fail(int m_idx, int s_idx, void* mbuf, uint32_t tmstamp);
   probe rx_mbuf_put(int m_idx, int s_idx, void* mbuf);
+  /* attach to enable the pcap dump at runtime */
+  probe rx_pcap_dump(int m_idx, int s_idx, int s_port, char* dump_file, uint32_t pkts);
 }
 ```
 
@@ -738,7 +740,35 @@ Usage: This utility is designed to detect the application has failed to return t
 sudo bpftrace -e 'usdt::st40:rx_mbuf_enqueue_fail { printf("%s m%d,s%d: mbuf %p enqueue fail, tmstamp:%u\n", strftime("%H:%M:%S", nsecs), arg0, arg1, arg2, arg3); }' -p $(pidof RxTxApp)
 ```
 
-#### 2.5.6. st40p pipeline tracing
+#### 2.5.6. rx_pcap_dump USDT
+
+Usage: This utility is designed to capture and store st40 packets, RFC 8331 and ST 2110-41
+fast metadata alike, received over the network to a standard pcap file for offline analyses.
+Attaching to this hook starts one dump per session port, to
+`st40rx_s<session>p<port>_300_XXXXXX.pcapng` in the working directory of the application. Each
+dump holds 300 packets, which is 5 seconds of a 60 fps stream at one packet per frame; the RX
+session has no fps to size it by. Packets are written as they arrived on the wire, before the
+session parses them, so redundant duplicates and packets the session drops are in the file too.
+Please note the dump happens on the tasklet path which may affect the performance. Attaching
+starts a dump on every ST40 RX session in the process at once, and each session port allocates
+a ~2 MB mbuf pool and creates its file on the tasklet, so expect a short scheduler stall, as
+with st20 and st30.
+
+The probe fires when a dump completes, with the filename and packet count, and once per stat
+interval while a dump is in progress. A dump still short of 300 packets is closed when you
+detach, or when the session is freed. Attach again for a new dump.
+
+```bash
+sudo bpftrace -e 'usdt::st40:rx_pcap_dump { printf("%s m%d,s%dp%d: dumped pcap file %s pkts %u\n", strftime("%H:%M:%S", nsecs), arg0, arg1, arg2, str(arg3), arg4); }' -p $(pidof RxTxApp)
+```
+
+Example output like below:
+
+```text
+14:46:02 m0,s0p0: dumped pcap file st40rx_s0p0_300_FxX2r5.pcapng pkts 300
+```
+
+#### 2.5.7. st40p pipeline tracing
 
 The ST40 pipeline helpers (used by `RxSt40PipelineSample`, `TxSt40PipelineSample`, or any app built on `st40_pipeline_api.h`) expose their own provider to focus on frame-level callbacks across both TX and RX paths:
 

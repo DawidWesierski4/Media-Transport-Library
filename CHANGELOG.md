@@ -13,6 +13,7 @@
 * TX pipelines: add late-frame drop, and a late-frame check in st20p
 * st40p: add interlace auto-detection on RX; add st40p support to RxTxApp
 * st40: add RFC 8331 encode and decode helpers
+* st40: add the `rx_pcap_dump` USDT probe, which dumps each RX session port's packets, fast metadata included, to a pcapng file
 * st40: carry ST 2110-41 fast metadata as an opt-in of the ST40 sessions (`ST40_TX_FLAG_FAST_METADATA`, `ST40_RX_FLAG_FAST_METADATA`) and remove the separate `st41_*` API and `st41_api.h`
   * Breaking: `st_tx_sessions_queue_cnt()` and `st_rx_sessions_queue_cnt()` drop their st41 argument
   * Breaking (ABI): `struct st_var_info` drops `st41_tx_sessions_cnt` and `st41_rx_sessions_cnt`, so applications reading it must be rebuilt

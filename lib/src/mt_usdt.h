@@ -78,6 +78,8 @@
 #define ST30P_TX_FRAME_DUMP_ENABLED() (0)
 #define ST30P_RX_FRAME_DUMP_ENABLED() (0)
 
+#define ST40_RX_PCAP_DUMP_ENABLED() (0)
+
 #define ST40P_RX_FRAME_DUMP_ENABLED() (0)
 
 #endif
@@ -215,6 +217,9 @@
   MT_DTRACE_PROBE3(st40, rx_mbuf_put, m_idx, s_idx, mbuf)
 #define MT_USDT_ST40_RX_MBUF_ENQUEUE_FAIL(m_idx, s_idx, mbuf, tmstamp) \
   MT_DTRACE_PROBE4(st40, rx_mbuf_enqueue_fail, m_idx, s_idx, mbuf, tmstamp)
+#define MT_USDT_ST40_RX_PCAP_DUMP(m_idx, s_idx, s_port, file, pkts) \
+  MT_DTRACE_PROBE5(st40, rx_pcap_dump, m_idx, s_idx, s_port, file, pkts)
+#define MT_USDT_ST40_RX_PCAP_DUMP_ENABLED() ST40_RX_PCAP_DUMP_ENABLED()
 
 #define MT_USDT_ST22_TX_FRAME_NEXT(m_idx, s_idx, f_idx, va, tmstamp, sz) \
   MT_DTRACE_PROBE6(st22, tx_frame_next, m_idx, s_idx, f_idx, va, tmstamp, sz)

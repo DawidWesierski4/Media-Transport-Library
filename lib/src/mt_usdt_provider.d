@@ -62,6 +62,8 @@ provider st40 {
   probe rx_mbuf_available(int m_idx, int s_idx, void* mbuf, uint32_t tmstamp, uint32_t data_size);
   probe rx_mbuf_enqueue_fail(int m_idx, int s_idx, void* mbuf, uint32_t tmstamp);
   probe rx_mbuf_put(int m_idx, int s_idx, void* mbuf);
+  /* attach to enable the pcap dump at runtime */
+  probe rx_pcap_dump(int m_idx, int s_idx, int s_port, char* dump_file, uint32_t pkts);
 }
 
 provider st20p {

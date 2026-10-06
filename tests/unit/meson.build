@@ -57,6 +57,7 @@ unit_sources = [
   'session/st40_harness.c',
   'session/st40_tx_test_harness.c',
   'session/st40/redundancy_test.cpp',
+  'session/st40/pcap_dump_test.cpp',
   'session/st40/timestamp_test.cpp',
   'session/st40/header_validation_test.cpp',
   'session/st40/stats_test.cpp',

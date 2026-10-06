@@ -1225,6 +1225,7 @@ struct st_rx_ancillary_session_impl {
   uint64_t stat_internal_field_bit_mismatch_snap;
 
   struct mt_rtcp_rx* rtcp_rx[MTL_SESSION_PORT_MAX];
+  struct mt_rx_pcap pcap[MTL_SESSION_PORT_MAX];
 
   int64_t tmstamp;
   int64_t prev_tmstamp; /* immediately previous frame timestamp */
