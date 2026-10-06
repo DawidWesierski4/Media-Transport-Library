@@ -20,6 +20,7 @@
   * st40p: add `ST40P_TX_FLAG_FAST_METADATA` and `ST40P_RX_FLAG_FAST_METADATA`; ST40 RX frame level now accepts fast metadata and delivers each data item as its own frame
   * Breaking (ABI): `struct st40p_tx_ops`, `struct st40_frame_info` and `struct st40_rx_frame_meta` gain `fmd_dit` and `fmd_k_bit`, so applications using them must be rebuilt
 * st40: `st40_rx_get_mbuf()` takes `len` from the UDP header, so it no longer counts Ethernet padding
+* st40: the `rx_mbuf_available` USDT probe reports the ST40 payload size, no longer counting the Ethernet, IP and UDP headers or Ethernet padding
 * Stats: add per-port RX stats with reorder and duplicate counters, and frame-level counters
 * RTCP: bound NACK parsing and retransmit work; count invalid RTCP packets per drop reason
 * FFmpeg: add 12-bit and UYVY pixel formats, PTP AVOptions, and p2-p7 NIC AVOptions

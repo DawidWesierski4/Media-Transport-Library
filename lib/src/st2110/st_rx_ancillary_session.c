@@ -397,6 +397,14 @@ static int rx_ancillary_rtp_len(struct rte_mbuf* mbuf) {
   return RTE_MAX(0, RTE_MIN(udp_payload, room));
 }
 
+/* only the USDT probe and the fuzz log read it, both can compile out */
+static inline __attribute__((unused)) uint32_t
+rx_ancillary_payload_len(struct rte_mbuf* mbuf, bool fmd) {
+  int hdr_len =
+      fmd ? sizeof(struct st40_fmd_rtp_hdr) : sizeof(struct st40_rfc8331_rtp_hdr);
+  return RTE_MAX(0, rx_ancillary_rtp_len(mbuf) - hdr_len);
+}
+
 /* Point *payload past the CSRCs and extension; returns its length less RTP padding */
 static int rx_anc_fmd_payload(struct rte_mbuf* mbuf, const uint8_t** payload) {
   const uint8_t* pkt = rte_pktmbuf_mtod_offset(mbuf, uint8_t*, sizeof(struct mt_udp_hdr));
@@ -556,9 +564,6 @@ static int rx_ancillary_session_handle_pkt(struct mtl_main_impl* impl,
   struct st40_rfc8331_rtp_hdr* rfc8331 = (struct st40_rfc8331_rtp_hdr*)rtp;
   if (!fmd) rfc8331->swapped_first_hdr_chunk = ntohl(rfc8331->swapped_first_hdr_chunk);
   MTL_MAY_UNUSED(s_port);
-  uint32_t pkt_len = mbuf->data_len - (fmd ? sizeof(struct st40_fmd_rtp_hdr)
-                                           : sizeof(struct st40_rfc8331_rtp_hdr));
-  MTL_MAY_UNUSED(pkt_len);
   uint32_t tmstamp = ntohl(rtp->tmstamp);
   bool threshold_bypass = false;
 
@@ -786,7 +791,7 @@ accept_pkt:
       err("%s(%d), can not enqueue to the rte ring, packet drop, pkt seq %d\n", __func__,
           s->idx, seq_id);
       ST40_FUZZ_LOG("%s(%d,%d), enqueue failure for seq %u len %u\n", __func__, s->idx,
-                    s_port, seq_id, pkt_len);
+                    s_port, seq_id, rx_ancillary_payload_len(mbuf, fmd));
       s->port_user_stats.stat_pkts_enqueue_fail++;
       MT_USDT_ST40_RX_MBUF_ENQUEUE_FAIL(s->mgr->idx, s->idx, mbuf, tmstamp);
       return 0;
@@ -819,9 +824,10 @@ accept_pkt:
     s->stat_max_notify_us = RTE_MAX(s->stat_max_notify_us, delta_us);
   }
 
-  MT_USDT_ST40_RX_MBUF_AVAILABLE(s->mgr->idx, s->idx, mbuf, tmstamp, pkt_len);
+  MT_USDT_ST40_RX_MBUF_AVAILABLE(s->mgr->idx, s->idx, mbuf, tmstamp,
+                                 rx_ancillary_payload_len(mbuf, fmd));
   ST40_FUZZ_LOG("%s(%d,%d), fuzz enqueued seq %u len %u\n", __func__, s->idx, s_port,
-                seq_id, pkt_len);
+                seq_id, rx_ancillary_payload_len(mbuf, fmd));
   return 0;
 }
 

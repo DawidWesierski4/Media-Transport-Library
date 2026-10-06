@@ -18,6 +18,13 @@
  */
 #undef MTL_HAS_USDT
 #include "common/ut_common.h"
+#include "mt_usdt.h"
+
+static uint32_t g_usdt_mbuf_data_size = UINT32_MAX;
+#undef MT_USDT_ST40_RX_MBUF_AVAILABLE
+#define MT_USDT_ST40_RX_MBUF_AVAILABLE(m_idx, s_idx, mbuf, tmstamp, data_size) \
+  (g_usdt_mbuf_data_size = (data_size))
+
 #define mt_rxq_get ut40_rxq_get
 #define mt_rxq_put ut40_rxq_put
 #include "st2110/st_rx_ancillary_session.c"
@@ -328,6 +335,14 @@ int ut40_feed_rtp_bytes_padded(ut_test_ctx* ctx, const uint8_t* rtp, uint16_t le
 int ut40_feed_rtp_bytes_udp_len(ut_test_ctx* ctx, const uint8_t* rtp, uint16_t len,
                                 uint16_t udp_payload_len, enum mtl_session_port port) {
   return ut40_feed_rtp_bytes_full(ctx, rtp, len, 0, udp_payload_len, port);
+}
+
+void ut40_usdt_rx_mbuf_available_reset(void) {
+  g_usdt_mbuf_data_size = UINT32_MAX;
+}
+
+uint32_t ut40_usdt_rx_mbuf_available_data_size(void) {
+  return g_usdt_mbuf_data_size;
 }
 
 int ut40_ring_dequeue_rtp(ut_test_ctx* ctx, uint8_t* out, uint16_t cap) {

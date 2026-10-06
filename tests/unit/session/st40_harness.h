@@ -117,6 +117,10 @@ int ut40_feed_rtp_bytes_padded(ut_test_ctx* ctx, const uint8_t* rtp, uint16_t le
 int ut40_feed_rtp_bytes_udp_len(ut_test_ctx* ctx, const uint8_t* rtp, uint16_t len,
                                 uint16_t udp_payload_len, enum mtl_session_port port);
 
+/* data_size of the last rx_mbuf_available probe since the reset, UINT32_MAX if none. */
+void ut40_usdt_rx_mbuf_available_reset(void);
+uint32_t ut40_usdt_rx_mbuf_available_data_size(void);
+
 /* Dequeue one packet through st40_rx_get_mbuf() and copy the `len` bytes it reports
  * into `out`. Returns that length, or < 0 if the ring is empty or `cap` is too small. */
 int ut40_ring_dequeue_rtp(ut_test_ctx* ctx, uint8_t* out, uint16_t cap);

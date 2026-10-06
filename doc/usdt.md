@@ -682,7 +682,11 @@ usdt::st40:tx_frame_done {
 
 #### 2.5.3. rx_mbuf_available USDT
 
-usage: customize the application process name as your setup
+usage: customize the application process name as your setup. The data size is the ST40
+payload: the UDP payload less the 20-byte RTP + RFC 8331 header, or with fast metadata less the
+16-byte RTP + first Data Item header, so CSRCs, an RTP header extension and RTP padding still
+count. It leaves out the Ethernet, IP and UDP headers and any Ethernet padding, so a
+zero-item fast metadata packet reports 0.
 
 ```bash
 sudo bpftrace -e 'usdt::st40:rx_mbuf_available { printf("%s m%d,s%d: available mbuf:%p, tmstamp:%u, data size:%u\n", strftime("%H:%M:%S", nsecs), arg0, arg1, arg2, arg3, arg4); }' -p $(pidof RxTxApp)
@@ -691,10 +695,10 @@ sudo bpftrace -e 'usdt::st40:rx_mbuf_available { printf("%s m%d,s%d: available m
 Example output like below:
 
 ```text
-14:01:35 m0,s0: available mbuf:0x3207786e80, tmstamp:2840073508, data size:194
-14:01:35 m0,s0: available mbuf:0x32077866c0, tmstamp:2840075010, data size:194
-14:01:35 m0,s0: available mbuf:0x3207785f00, tmstamp:2840076511, data size:194
-14:01:35 m0,s0: available mbuf:0x3207785740, tmstamp:2840078013, data size:194
+14:01:35 m0,s0: available mbuf:0x3207786e80, tmstamp:2840073508, data size:152
+14:01:35 m0,s0: available mbuf:0x32077866c0, tmstamp:2840075010, data size:152
+14:01:35 m0,s0: available mbuf:0x3207785f00, tmstamp:2840076511, data size:152
+14:01:35 m0,s0: available mbuf:0x3207785740, tmstamp:2840078013, data size:152
 ```
 
 #### 2.5.4. rx_mbuf_put USDT
