@@ -204,6 +204,7 @@ unit_sources = [
   'session/st20/dma_offload_test.cpp',
   'session/st20/frame_memcpy_test.cpp',
   'session/st20/session_lock_test.cpp',
+  'session/st20/stat_dump_test.cpp',
   'session/st20_tx_harness.c',
   'session/st20_tx/epoch_test.cpp',
   'session/st20_tx/interlaced_field_epoch_test.cpp',
