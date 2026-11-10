@@ -63,6 +63,7 @@ Platforms
    doc/platforms/run_WIN.md
    doc/platforms/vm.md
    doc/platforms/vm_WIN.md
+   doc/platforms/workflow_WIN.md
    doc/platforms/aws.md
    doc/platforms/sdm_appliance.md
 
