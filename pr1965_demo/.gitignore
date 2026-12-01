@@ -5,3 +5,7 @@ runs/
 .venv
 *.log
 __pycache__/
+runs_mix/
+runs_audio/
+mix_with
+mix_without

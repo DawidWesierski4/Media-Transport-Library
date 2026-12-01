@@ -43,3 +43,22 @@ the two builds.
 ![improvement](pr1965_improvement.png)
 ![why](pr1965_why.png)
 ![timeline](pr1965_timeline.png)
+
+## Five scenarios in parallel (`run_mix.sh`)
+
+`pr1965_mix.c` puts 4K119.88 video, ANC and audio TX sessions on one TX scheduler (RL
+pacing). `run_mix.sh` runs five of them at the same time, each on its own PF, VF pair, NUMA
+node and cores, all at 2.0 GHz, in rounds main, PR, main, PR, main, PR:
+
+| | PF (NUMA) | sessions |
+| --- | --- | --- |
+| S1 | 31:00.0 (0) | 64 ANC @ 119.88 |
+| S2 | b1:00.1 (1) | 64 audio, PCM24, 2 ch, 1 ms |
+| S3 | 4b:00.0 (0) | 4 × 4K119.88 video |
+| S4 | 4e:00.0 (0) | 4 × 4K119.88 + 4 ANC @ 59.94 |
+| S5 | b1:00.0 (1) | 4 × 4K119.88 + 32 ANC @ 119.88 |
+
+Every process gets the same lcore list, so an lcore ID is the same CPU in each process and
+MtlManager shares the CPUs out. `plot_mix.py` draws `pr1965_mix.png`.
+
+![mix](pr1965_mix.png)
