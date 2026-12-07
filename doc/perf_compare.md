@@ -37,7 +37,7 @@ gh workflow run perf-compare.yml -f ref_a=main -f ref_b=my-branch
 By default each build runs 36 sessions of 1080p59 for 4 rounds. A round takes about 7
 to 10 minutes at the default `test_time` of 120 s, plus the builds; the compare job
 stops after 180 minutes. The job summary shows the verdict, and the artifact
-`perf-compare-<runner>-<date>` holds the full report, `perf_compare.html`, and the
+`perf-compare-<attempt>` holds the full report, `perf_compare.html`, and the
 logs.
 
 By hand, on a dual-host acceptance setup:
@@ -53,7 +53,7 @@ sudo -E ./venv/bin/python3 -m pytest \
 `-k` must select one case, because each case writes the run's one report. Without
 `--perf_compare_slots`, pytest deselects the cases. A slot is a tree built at
 `<mtl>/.local_install` and copied to the same path on both hosts.
-`perf-compare.sh build`, with `SHA_A` and `SHA_B` set, builds both in
+`perf-compare.sh build`, with `REF_A`, `REF_B` and `GITHUB_ENV` set, builds both in
 `../perf-compare/`, and with `CODEC=jpegxs` also the plugin and registry that
 `--perf_compare_codec jpegxs` needs. `<mtl>/.local_install` twice is an A/A run of the
 current build. The report is `logs/performance/latest/perf_compare.html`, with each
@@ -93,25 +93,21 @@ round's logs in `perf_compare/round<N>/`.
 
 ### 2.4. Inputs that limit each other
 
-The refs job refuses what cannot run before anything is built: a number that is not
-one first, then every other input at once. The case refuses the rest before it starts
-an instance.
+The case refuses what cannot run before it starts an instance.
 
 | Inputs | Limit | Checked by |
 | --- | --- | --- |
-| `sessions`, `video`, `nics` | At most 100 Gb/s of sessions on a port; `whole` gives a build two (§2.5) | Refs job for st20p; the case against each link |
-| `sessions`, single core | At most 60, the most an MTL scheduler takes | Refs job, case |
-| `compliance`, `video` | No 4320p: LIST does not judge 8K | Refs job, case |
-| `codec` `jpegxs` | At most 60 sessions, 1080p, no `dma`, `pixel_format` `none` or `yuv422p10le` (§4.7) | Refs job, case |
-| `codec` `jpegxs`, refs | A `VERSION` of 26.09 or later | Refs job |
+| `sessions`, `video`, `nics` | At most 100 Gb/s of sessions on a port; `whole` gives a build two (§2.5) | Case, against each link |
+| `sessions`, single core | At most 60, the most an MTL scheduler takes | Case |
+| `compliance`, `video` | No 4320p: LIST does not judge 8K | Case |
+| `codec` `jpegxs` | At most 60 sessions, 1080p, no `dma`, `pixel_format` `none` or `yuv422p10le` (§4.7) | Case |
+| `codec` `jpegxs`, refs | A `VERSION` of 26.09 or later | The build of the plugin |
 | `compliance` | `ebu_server` in `test_config.yaml`, which CI's `config-perf` writes only with `compliance` | Case |
 | `args` | No `--tasklet_time`, `--dma_dev`, `--dma_auto` or `--lcores`, by any prefix RxTxApp takes in any release; with single core, no `--sch_session_quota`, `--sch_data_quota`, `--dedicated_sys_lcore` or `--rx_separate_lcore` | Case |
 | `nics` other than `single` | Two ports of each of two NICs on two nodes, isolated alike | Case |
 
-The refs job also refuses a ref that does not resolve, a number that is not a positive
-integer, and a `test_time` under 30. A ref takes no option, `^{/regex}`, comma or
-newline. The numbers are string inputs, because a number input reaches a step as
-`120.0`.
+The build stops on a ref that does not resolve. The numbers are string inputs,
+because a number input reaches a step as `120.0`.
 
 ### 2.5. Sessions and pixel formats
 
@@ -231,9 +227,8 @@ then always reads CAT `no`.
 Each instance joins its group before `exec`, and the group counts its memory traffic
 (MBM) and LLC occupancy (CMT). MBA is not used, because its delay would change the
 latency it protects. The case restores the default mask, saved in
-`/run/mtl-perf-compare.schemata`, at its end. After an aborted job, `task cleanup`
-restores it on the SUT, and on the companion `validate-host` of the next job that uses
-it (`task ci:perf-compare -- sweep-companion`).
+`/run/mtl-perf-compare.schemata`, at its end, and `task ci:perf-compare -- clean`
+again on both hosts after the job.
 
 With `single`, both builds also share the node's memory controller, and RX
 `memory bandwidth` is outside the verdict (§4.4). An A/A run of `main` read B's 7%
@@ -527,21 +522,16 @@ CNI thread, make the Codec row of CPU by stage. The timed window adds the
 
 ### 5.1. Jobs
 
-1. `refs`, on a hosted runner, checks out without persisting credentials, installs
-   Task and runs `task ci:perf-compare -- refs`, which resolves both refs and refuses
-   the inputs that cannot run (§2.4).
-2. `build`, after `refs`, is `performance.yml`'s build job: `checkout-clean`, then
+1. `build` is `performance.yml`'s build job: `checkout-clean`, then
    `.github/actions/build-artifacts`, which restores or builds the workflow commit's
    cached install trees and uploads them as `mtl-build`. The framework runs on it.
-3. `compare` runs on `[self-hosted, perf, sut]` for up to 180 minutes; the pair has
+2. `compare` runs on `[self-hosted, perf, sut]` for up to 180 minutes; the pair has
    one runner of that label, so runs queue for it. It checks out the workflow commit
    without persisting credentials and restores the build through `validate-host`,
-   which installs Task and sweeps what a killed run left on the companion.
-   Then:
-   1. `task ci:perf-compare -- build` builds A and B (§5.2), and `-- sync` copies them
-      to the companion and exports `PERF_COMPARE_SLOTS`;
-   2. `task ci:pytest-setup` prepares the virtualenv and configuration, and
-      `task ci:media-assets -- verify` checks the media;
+   which installs Task. Then:
+   1. `task ci:perf-compare -- build` resolves both refs and builds A and B (§5.2),
+      and `-- sync` copies them to the companion;
+   2. `task ci:pytest-setup` prepares the virtualenv and configuration;
    3. `task ci:pytest-run -- perf-compare` runs the case;
    4. always, and first, as a cancelled job leaves these steps 5 minutes,
       `task ci:perf-compare -- clean` removes the units, RDT groups and slot trees on
@@ -582,9 +572,6 @@ instance's unit and build, such as `mtl-perf-rx0 (main 1a2b3c4d5)`.
 
 | Message, or (note) | Cause | What to do |
 | --- | --- | --- |
-| `perf-compare refused the inputs:` (refs job) | Inputs that cannot run (§2.4), a ref that does not resolve, or a bad number | Fix what it lists |
-| `N x <video> take more than a 100G port carries ...` (refs job) | More st20p sessions than a port carries (§2.5) | Fewer `sessions`, or `nics` `whole` |
-| `This host or the companion has no bpftrace, or the companion is unreachable` (sync) | No bpftrace, or no SSH to the companion | Install bpftrace; check `runner.env` |
 | `one perf-compare case per run: select it with -k` | `-k` selected more than one case | Select one video |
 | `--perf_compare_compliance needs ebu_server in test_config` | No LIST account | `ebu_server` in `test_config.yaml`; in CI, `runner.env` ([EBU LIST](ci_runner_setup.md#the-ebu-list-compliance-analyser)) |
 | `--tasklet_time`, `--dma_dev`, `--dma_auto` or `--lcores would ...`, `--<option> would give a single core instance more schedulers` | An option in `args` that the case sets or refuses | Remove it |
@@ -626,6 +613,6 @@ instance's unit and build, such as `mtl-perf-rx0 (main 1a2b3c4d5)`.
 | Placement `perf` no | No perf on the host counts every event | A `linux-tools-<version>` package that counts there |
 | Placement `CAT` no | With `single`: no L3 allocation, or other resctrl groups. Always no with the other modes (§3.3) | With `single`, remove the other groups |
 | A change of low confidence in an A/A run | Each row is tested at 95% | More rounds; a key row's change of medium or high confidence is rarely noise |
-| `No perf-compare report found` (Summarize) | The case failed or skipped before a round | The pytest log |
-| `mtl-perf-*` units or `mtl_perf_*` groups left over | A job ended before its cleanup | `task ci:perf-compare -- sweep` on the SUT, `-- sweep-companion` for the companion |
+| No `perf_compare_summary.html` (Summarize) | The case failed before a round | The pytest log |
+| `mtl-perf-*` units or `mtl_perf_*` groups left over | A job ended before its cleanup | `task ci:perf-compare -- clean` with `SHADOW_HOST_IP` and `SHADOW_HOST_USER` |
 | EAL: "directory path /tmp is world-writable and insecure" | The checkout is below a world-writable directory | Move it out of `/tmp` |
