@@ -510,8 +510,7 @@ Three prerequisites are easy to miss:
   the share would otherwise report a green leg that transmitted nothing.
   `MEDIA_ASSET_SET=perf` selects the sources of the performance sweep.
 - `bpftrace` on both perf hosts. `perf-compare.yml` measures its two builds through
-  USDT, and the job fails when it copies the builds to the companion if a host lacks
-  it. Optionally a `linux-tools-<version>` package on both, for the `perf stat` rows:
+  USDT. Optionally a `linux-tools-<version>` package on both, for the `perf stat` rows:
   the case takes the first perf that counts every event, `/usr/bin/perf` or else the
   newest installed `linux-tools` one, which may be another kernel's, and measures a
   host without one without those rows. Design and isolation:
