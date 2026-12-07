@@ -40,7 +40,10 @@ int ut_txa_prepare_frame_tasklet(ut_txa_ctx* ctx, enum st10_timestamp_fmt tfmt,
                                  uint64_t timestamp, unsigned int packets);
 /* prepare_frame_tasklet(), then RTP level with an app packet ring, as without chain. */
 int ut_txa_prepare_rtp_tasklet(ut_txa_ctx* ctx);
-/* Queue an app RTP packet as st40_tx_put_mbuf() does without chain. */
+/* After prepare_rtp_tasklet(): chain or no-chain build; `redundant` adds port R, whose
+ * packets land on the same TX ring as port P's. */
+int ut_txa_set_tx_path(ut_txa_ctx* ctx, bool chain, bool redundant);
+/* Queue an app RTP packet as st40_tx_put_mbuf() does. */
 int ut_txa_put_app_rtp(ut_txa_ctx* ctx, const uint8_t* rtp, uint16_t len);
 int ut_txa_step_frame_tasklet(ut_txa_ctx* ctx);
 unsigned int ut_txa_queued_packets(const ut_txa_ctx* ctx);
