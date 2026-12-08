@@ -46,9 +46,25 @@ RTE_DEFINE_PER_LCORE(int, _thread_id) = -1;
 
 static bool g_eal_ready;
 static struct rte_mempool* g_pool;
-static cpu_set_t g_cpus_allowed;
+static rte_cpuset_t g_cpus_allowed;
 
 /* ── EAL init ─────────────────────────────────────────────────────────── */
+
+#ifdef WINDOWSENV
+/* one mask holds 64 cores */
+static void ut_get_cpus_allowed(rte_cpuset_t* set) {
+  DWORD_PTR process_mask, system_mask;
+
+  CPU_ZERO(set);
+  if (!GetProcessAffinityMask(GetCurrentProcess(), &process_mask, &system_mask)) return;
+  for (int cpu = 0; cpu < 64 && cpu < CPU_SETSIZE; cpu++)
+    if (process_mask & ((DWORD_PTR)1 << cpu)) CPU_SET(cpu, set);
+}
+#else
+static void ut_get_cpus_allowed(rte_cpuset_t* set) {
+  if (sched_getaffinity(0, sizeof(*set), set)) CPU_ZERO(set);
+}
+#endif
 
 int ut_eal_init(void) {
   if (g_eal_ready && g_pool) return 0;
@@ -61,8 +77,7 @@ int ut_eal_init(void) {
     static char a4[] = "-n1";
     static char a5[] = "--no-pci";
     static char* args[] = {a0, a1, a2, a3, a4, a5};
-    if (sched_getaffinity(0, sizeof(g_cpus_allowed), &g_cpus_allowed))
-      CPU_ZERO(&g_cpus_allowed);
+    ut_get_cpus_allowed(&g_cpus_allowed);
     if (rte_eal_init(RTE_DIM(args), args) < 0) return -1;
     g_eal_ready = true;
   }
