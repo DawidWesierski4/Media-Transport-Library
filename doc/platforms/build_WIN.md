@@ -135,7 +135,41 @@ The installer runs the scripts of `windows/scripts`. You can also run each
 script yourself in PowerShell as administrator, with `status`, `apply` or
 `undo`. The CI job "Windows MSYS2 build" makes the same installer on each run.
 
-## 5. Troubleshooting
+## 5. FFmpeg with the MTL devices
+
+`windows/scripts/build_ffmpeg.sh` builds FFmpeg (`FFMPEG_VERSION` of
+`versions.env`) with the MTL devices of `ecosystem/ffmpeg_plugin`, and
+`ffplay` to show a received stream. Build MTL first (part 3). The build
+takes about 7 min on the 8 CPUs that Windows keeps of a 16 CPU VM.
+
+```bash
+pacboy -S --needed SDL2:p openh264:p
+pacman -S --needed make nasm diffutils patch unzip
+windows/scripts/build_ffmpeg.sh
+windows/scripts/package.sh --ffmpeg build_ffmpeg/install
+```
+
+`package.sh --ffmpeg` puts FFmpeg in the installer as the task "FFmpeg with
+the MTL devices", off by default. The task adds about 9 MB to the setup.exe (19.6 MB in place of 11.2 MB)
+and installs `ffmpeg.exe`, `ffprobe.exe`, `ffplay.exe` and their DLLs into the
+bin folder of MTL. The build has no `--enable-gpl`: FFmpeg stays LGPL, and its
+licence goes to `licenses\ffmpeg`.
+
+Send a st20 stream from port 0 with the MTL PTP client on (`-ptp_enable 1`
+is an option of the output device), and show it with `ffplay` on port 1:
+
+```powershell
+ffmpeg -re -stream_loop -1 -f rawvideo -pix_fmt yuv422p10le -video_size 1920x1080 -framerate 60000/1001 `
+    -i src.yuv -f mtl_st20p -p_port 0000:01:00.0 -p_sip 192.168.151.10 -p_tx_ip 239.151.1.1 `
+    -udp_port 20000 -ptp_enable 1 -
+ffplay -f mtl_st20p -p_port 0000:02:00.0 -p_sip 192.168.151.20 -p_rx_ip 239.151.1.1 -udp_port 20000 `
+    -video_size 1920x1080 -fps 59.94 -pixel_format yuv422p10le -i k
+```
+
+Two processes share the lcores of the reserved CPUs (`LockFileEx()`): start
+the second one after the first one runs.
+
+## 6. Troubleshooting
 
 | Symptom | Fix |
 | --- | --- |

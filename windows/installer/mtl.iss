@@ -9,6 +9,7 @@
 ;   mtl-<version>-win64-setup.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART
 ;     /TASKS="host,drivers,desktopicon,updates" /SCHEDCPUS=auto /MTLUSER=<user>
 ;     /HWIDS="PCI\VEN_8086&DEV_1592" /EWDK=<EWDK folder or ISO>
+; A setup.exe of package.sh --ffmpeg also takes the task "ffmpeg".
 
 #ifndef MtlVersion
   #error Give /DMtlVersion=<version>
@@ -50,12 +51,19 @@ Name: drivers; Description: "Build and install the NetUIO and virt2phys drivers 
 Name: desktopicon; Description: "Put ""MTL test"" on the desktop: 2 video, 2 audio and 2 ancillary streams, port 0 to port 1"
 ; An update stops the CPUs of Windows for up to 45 ms. Uninstall turns the updates on again.
 Name: updates; Description: "Stop Windows Update (also the Defender signature updates through it), for long stream runs (windows_setup.ps1 -Items updates)"; Flags: unchecked
+#ifdef FfmpegDir
+Name: ffmpeg; Description: "FFmpeg {#FfmpegVersion} with the MTL devices (mtl_st20p, mtl_st22p, mtl_st30p), and ffplay to show a stream (LGPL)"
+#endif
 
 [Files]
 Source: "{#StageDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 ; The ice PMD of DPDK reads C:\dpdk\lib\ice.pkg (DPDK patch 0001) for an E810 or
 ; E830 PF. Setup keeps an ice.pkg that is already there.
 Source: "{#StageDir}\ddp\ice.pkg"; DestDir: "C:\dpdk\lib"; Flags: onlyifdoesntexist
+#ifdef FfmpegDir
+; ffmpeg.exe and ffplay.exe beside libmtl.dll: no other folder on the PATH.
+Source: "{#FfmpegDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs; Tasks: ffmpeg
+#endif
 
 [Registry]
 ; mtl_init() reads its plugin list from KAHAWAI_CFG_PATH, else from

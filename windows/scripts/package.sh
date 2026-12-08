@@ -12,7 +12,7 @@
 #
 # Usage: windows/scripts/package.sh [--out <dir>] [--kmods <dpdk-kmods tree>]
 #        [--dpdk <DPDK source tree>] [--ice <ice tarball>] [--iscc <ISCC.exe>]
-#        [--stage-only]
+#        [--ffmpeg <install dir of build_ffmpeg.sh>] [--stage-only]
 #
 #   --out         Output folder (default: build_installer).
 #   --kmods       A dpdk-kmods clone. Default: a clone of DPDK_KMODS_COMMIT
@@ -22,6 +22,9 @@
 #                 (ice.pkg). Default: a download in the output folder.
 #   --iscc        The Inno Setup compiler. Default: iscc on the PATH, or the
 #                 Inno Setup 6 folder of Program Files.
+#   --ffmpeg      Put FFmpeg with the MTL devices and ffplay in the
+#                 installer, as the optional task "ffmpeg" (into the bin
+#                 folder). Give <out>/install of build_ffmpeg.sh.
 #   --stage-only  Make the folder of the files, but not the setup.exe.
 
 set -euo pipefail
@@ -40,6 +43,7 @@ dpdk_src=dpdk
 ice_tar=""
 iscc=""
 stage_only=0
+ffmpeg=""
 while [ $# -gt 0 ]; do
 	case "$1" in
 	--out) out="$2" && shift ;;
@@ -47,8 +51,9 @@ while [ $# -gt 0 ]; do
 	--dpdk) dpdk_src="$2" && shift ;;
 	--ice) ice_tar="$2" && shift ;;
 	--iscc) iscc="$2" && shift ;;
+	--ffmpeg) ffmpeg="$2" && shift ;;
 	--stage-only) stage_only=1 ;;
-	-h | --help) sed -n '6,25p' "$0" | sed 's/^# \{0,1\}//' && exit 0 ;;
+	-h | --help) sed -n '6,28p' "$0" | sed 's/^# \{0,1\}//' && exit 0 ;;
 	*) die "unknown argument: $1 (see --help)" ;;
 	esac
 	shift
@@ -172,6 +177,31 @@ for dll in "$stage"/bin/*.dll; do
 	[ -d "$prefix/share/licenses/$name" ] && cp -r "$prefix/share/licenses/$name" "$stage/licenses/"
 done
 
+# FFmpeg in its own folder: setup installs it only with the task "ffmpeg".
+ffstage="$out/stage_ffmpeg"
+rm -rf "$ffstage"
+iscc_ffmpeg=()
+if [ -n "$ffmpeg" ]; then
+	[ -f "$ffmpeg/bin/ffplay.exe" ] || die "no $ffmpeg/bin/ffplay.exe: run windows/scripts/build_ffmpeg.sh"
+	mkdir -p "$ffstage/bin" "$ffstage/licenses/ffmpeg"
+	cp "$ffmpeg"/bin/*.exe "$ffmpeg"/bin/*.dll "$ffstage/bin/"
+	ffsrc="$(dirname "$ffmpeg")/src"
+	cp "$ffsrc"/COPYING.LGPLv2.1 "$ffsrc"/LICENSE.md "$ffstage/licenses/ffmpeg/" 2>/dev/null ||
+		die "no licence files in $ffsrc"
+	ffver="$(tr -d '\r\n' <"$ffsrc/VERSION")"
+	{
+		echo "FFmpeg $ffver (LGPL 2.1 or later), with the MTL devices of ecosystem/ffmpeg_plugin."
+		echo "The source: https://github.com/FFmpeg/FFmpeg/tree/release/$FFMPEG_VERSION and the patches of ecosystem/ffmpeg_plugin/$FFMPEG_VERSION."
+		for dll in "$ffstage"/bin/*.dll; do
+			base="$(basename "$dll")"
+			pkg="$(pacman -Qqo "$prefix/bin/$base" 2>/dev/null)" || continue
+			echo "$base: $(pacman -Q "$pkg"), licence: $(pacman -Qi "$pkg" | sed -n 's/^Licenses *: //p')"
+		done
+	} >"$ffstage/licenses/ffmpeg/THIRD-PARTY.txt"
+	iscc_ffmpeg=("/DFfmpegDir=$(cygpath -aw "$ffstage")" "/DFfmpegVersion=$ffver")
+	echo "package.sh: FFmpeg $ffver in $ffstage"
+fi
+
 echo "package.sh: files in $stage"
 [ "$stage_only" -eq 1 ] && exit 0
 
@@ -184,5 +214,5 @@ fi
 [ -n "$iscc" ] || die "no Inno Setup compiler: install Inno Setup 6, or give --iscc"
 # MSYS2 would make a path of each /option.
 MSYS2_ARG_CONV_EXCL='*' "$iscc" /Q "/DMtlVersion=$version" "/DMtlNumVersion=$num_version" \
-	"/DStageDir=$(cygpath -aw "$stage")" "/O$(cygpath -aw "$out")" "$(cygpath -aw windows/installer/mtl.iss)"
+	"/DStageDir=$(cygpath -aw "$stage")" "${iscc_ffmpeg[@]}" "/O$(cygpath -aw "$out")" "$(cygpath -aw windows/installer/mtl.iss)"
 echo "package.sh: $out/mtl-$version-win64-setup.exe"
