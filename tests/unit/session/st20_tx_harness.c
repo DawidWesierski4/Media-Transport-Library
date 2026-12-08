@@ -5147,7 +5147,7 @@ int ut_admin_polls_after_early_wake(int timeout_ms) {
   uint64_t end = rte_get_tsc_cycles() + (uint64_t)timeout_ms * rte_get_tsc_hz() / 1000;
   while (!__atomic_load_n(&admin->link_polls, __ATOMIC_ACQUIRE) &&
          rte_get_tsc_cycles() < end)
-    sched_yield();
+    rte_delay_us_sleep(10);
   int polls = (int)__atomic_load_n(&admin->link_polls, __ATOMIC_ACQUIRE);
   mt_admin_uinit(impl);
   ut_txv_destroy(ctx);
@@ -5238,6 +5238,7 @@ struct ut_txv_readers {
   uint64_t peer_work_cycles;
   int read_runs;
   atomic_int calling; /* reader threads past their start */
+  atomic_int exited;
   atomic_bool stop;
   /* each reset counts begun before its call and done after it */
   _Atomic uint64_t resets_begun;
@@ -5399,12 +5400,13 @@ static void* ut_txv_readers_getter(void* arg) {
     }
     last_resets = settled ? begun : UINT64_MAX;
     cur = !cur;
-    if (v->load->get_pause_us) usleep(v->load->get_pause_us);
+    if (v->load->get_pause_us) rte_delay_us_sleep(v->load->get_pause_us);
   }
   atomic_fetch_add(&v->gets, gets);
   atomic_fetch_add(&v->wrapped, wrapped);
   atomic_fetch_add(&v->compared, compared);
   atomic_fetch_add(&v->backwards, backwards);
+  atomic_fetch_add(&v->exited, 1);
   return NULL;
 }
 
@@ -5419,16 +5421,21 @@ static void* ut_txv_readers_resetter(void* arg) {
     atomic_fetch_add(&v->resets_done, 1);
     resets++;
     if (ret < 0) ut_txv_readers_err(v, ret);
-    if (v->load->reset_pause_us) usleep(v->load->reset_pause_us);
+    if (v->load->reset_pause_us) rte_delay_us_sleep(v->load->reset_pause_us);
   }
   atomic_fetch_add(&v->resets, resets);
+  atomic_fetch_add(&v->exited, 1);
   return NULL;
 }
 
 static int ut_txv_spare_cpu_list(int* cpus, int max) {
   int allowed[UT_TXV_READERS_MAX + 2];
   int got = ut_cpus_allowed(allowed, RTE_DIM(allowed));
+#ifdef _WIN32
+  int main_cpu = (int)GetCurrentProcessorNumber(), n = 0;
+#else
   int main_cpu = sched_getcpu(), n = 0;
+#endif
 
   for (int i = 0; i < got && n < max; i++)
     if (allowed[i] != main_cpu) cpus[n++] = allowed[i];
@@ -5441,6 +5448,35 @@ int ut_txv_spare_cpus(void) {
 }
 
 /* On a CPU of its own, off the EAL's that the caller and its threads are pinned to. */
+#ifdef _WIN32
+/* no pthread_attr_setaffinity_np() on Windows: the thread pins itself */
+struct ut_txv_pinned_start {
+  void* (*fn)(void*);
+  void* arg;
+  int cpu;
+};
+
+static void* ut_txv_pinned_main(void* arg) {
+  struct ut_txv_pinned_start start = *(struct ut_txv_pinned_start*)arg;
+
+  free(arg);
+  SetThreadAffinityMask(GetCurrentThread(), (DWORD_PTR)1 << start.cpu);
+  return start.fn(start.arg);
+}
+
+static int ut_txv_readers_thread(pthread_t* thread, int cpu, void* (*fn)(void*),
+                                 void* arg) {
+  struct ut_txv_pinned_start* start = malloc(sizeof(*start));
+
+  if (!start) return -ENOMEM;
+  start->fn = fn;
+  start->arg = arg;
+  start->cpu = cpu;
+  int ret = pthread_create(thread, NULL, ut_txv_pinned_main, start);
+  if (ret) free(start);
+  return -ret;
+}
+#else
 static int ut_txv_readers_thread(pthread_t* thread, int cpu, void* (*fn)(void*),
                                  void* arg) {
   pthread_attr_t attr;
@@ -5454,6 +5490,7 @@ static int ut_txv_readers_thread(pthread_t* thread, int cpu, void* (*fn)(void*),
   pthread_attr_destroy(&attr);
   return -ret;
 }
+#endif
 
 int ut_txv_run_readers(ut_txv_ctx* ctx, const struct ut_txv_reader_load* load,
                        struct ut_txv_reader_result* out) {
@@ -5504,12 +5541,23 @@ int ut_txv_run_readers(ut_txv_ctx* ctx, const struct ut_txv_reader_load* load,
   if (!ret) pthread_join(scheduler, NULL);
   atomic_store(&v->stop, true);
 
+#ifdef _WIN32
+  /* no pthread_timedjoin_np() in the pthread.h of the Windows EAL */
+  uint64_t deadline = rte_get_tsc_cycles() + 5 * rte_get_tsc_hz();
+  while (atomic_load(&v->exited) < started && rte_get_tsc_cycles() < deadline)
+    rte_delay_us_sleep(1000);
+  if (atomic_load(&v->exited) < started)
+    out->hung = true;
+  else
+    for (int i = 0; i < started; i++) pthread_join(reader[i], NULL);
+#else
   /* if the clock fails, the joins time out at once: hung */
   struct timespec deadline = {0};
   if (!clock_gettime(CLOCK_REALTIME, &deadline)) deadline.tv_sec += 5;
   for (int i = 0; i < started; i++) {
     if (pthread_timedjoin_np(reader[i], NULL, &deadline)) out->hung = true;
   }
+#endif
   out->gets = atomic_load(&v->gets);
   out->resets = atomic_load(&v->resets);
   out->call_err = atomic_load(&v->call_err);
