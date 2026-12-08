@@ -17,6 +17,7 @@
 #define _GNU_SOURCE
 #endif
 
+#include <stdarg.h>
 #include <stdlib.h>
 #include <string.h>
 #ifdef WINDOWSENV
@@ -47,16 +48,19 @@ struct ut_ptp_ctx {
 static int ut_g_read_tx_ret = 0;
 static uint64_t ut_g_read_tx_ns = 0;
 static uint64_t ut_g_raw_time_ns = 0;
+static int ut_g_read_time_ret = 0;
+static int ut_g_adjust_time_ret = 0;
 
 int rte_eth_timesync_read_time(uint16_t port_id, struct timespec* timestamp) {
   (void)port_id;
   timestamp->tv_sec = ut_g_raw_time_ns / NS_PER_S;
   timestamp->tv_nsec = ut_g_raw_time_ns % NS_PER_S;
-  return 0;
+  return ut_g_read_time_ret;
 }
 
 int rte_eth_timesync_adjust_time(uint16_t port_id, int64_t delta) {
   (void)port_id;
+  if (ut_g_adjust_time_ret) return ut_g_adjust_time_ret;
   ut_g_raw_time_ns += delta;
   return 0;
 }
@@ -83,6 +87,50 @@ void ut_ptp_set_read_tx_ns(uint64_t ns) {
   ut_g_read_tx_ns = ns;
 }
 
+void ut_ptp_set_read_time_ret(int ret) {
+  ut_g_read_time_ret = ret;
+}
+
+void ut_ptp_set_adjust_time_ret(int ret) {
+  ut_g_adjust_time_ret = ret;
+}
+
+static char ut_g_log_text[16384];
+static size_t ut_g_log_len;
+static int ut_g_log_errs;
+
+static void ut_ptp_log_printer(enum mtl_log_level level, const char* format, ...) {
+  va_list args;
+  int n;
+
+  if (level == MTL_LOG_LEVEL_ERR) ut_g_log_errs++;
+  if (ut_g_log_len >= sizeof(ut_g_log_text) - 1) return;
+  va_start(args, format);
+  n = vsnprintf(ut_g_log_text + ut_g_log_len, sizeof(ut_g_log_text) - ut_g_log_len,
+                format, args);
+  va_end(args);
+  if (n > 0) ut_g_log_len = RTE_MIN(ut_g_log_len + n, sizeof(ut_g_log_text) - 1);
+}
+
+void ut_ptp_log_start(void) {
+  ut_g_log_text[0] = '\0';
+  ut_g_log_len = 0;
+  ut_g_log_errs = 0;
+  mtl_set_log_printer(ut_ptp_log_printer);
+}
+
+void ut_ptp_log_stop(void) {
+  mtl_set_log_printer(NULL);
+}
+
+const char* ut_ptp_log_text(void) {
+  return ut_g_log_text;
+}
+
+int ut_ptp_log_errs(void) {
+  return ut_g_log_errs;
+}
+
 /* ── init ─────────────────────────────────────────────────────────────── */
 
 int ut_ptp_init(void) {
@@ -100,6 +148,8 @@ ut_ptp_ctx* ut_ptp_create(void) {
   ut_g_read_tx_ret = 0;
   ut_g_read_tx_ns = 0;
   ut_g_raw_time_ns = 0;
+  ut_g_read_time_ret = 0;
+  ut_g_adjust_time_ret = 0;
 
   ctx->impl.type = MT_HANDLE_MAIN;
   ctx->impl.tsc_hz = rte_get_tsc_hz();
@@ -161,6 +211,18 @@ void ut_ptp_set_no_timesync(ut_ptp_ctx* ctx, bool no_timesync) {
 
 void ut_ptp_set_coefficient(ut_ptp_ctx* ctx, double coefficient) {
   ctx->ptp.coefficient = coefficient;
+}
+
+void ut_ptp_set_calibrate_t2_t3(ut_ptp_ctx* ctx, bool calibrate) {
+  ctx->ptp.calibrate_t2_t3 = calibrate;
+}
+
+void ut_ptp_set_expect_t2_t1_delta_avg(ut_ptp_ctx* ctx, int32_t avg) {
+  ctx->ptp.expect_t2_t1_delta_avg = avg;
+}
+
+void ut_ptp_set_expect_t4_t3_delta_avg(ut_ptp_ctx* ctx, int32_t avg) {
+  ctx->ptp.expect_t4_t3_delta_avg = avg;
 }
 
 void ut_ptp_set_last_sync_ts(ut_ptp_ctx* ctx, uint64_t last_sync_ts) {
@@ -228,6 +290,21 @@ void ut_ptp_run_t3_handler(ut_ptp_ctx* ctx) {
 
 void ut_ptp_try_complete_result(ut_ptp_ctx* ctx) {
   ptp_try_complete_result(&ctx->ptp);
+}
+
+int ut_ptp_parse_result(ut_ptp_ctx* ctx) {
+  return ptp_parse_result(&ctx->ptp);
+}
+
+uint64_t ut_ptp_read_time(ut_ptp_ctx* ctx) {
+  return ptp_get_raw_time(&ctx->ptp);
+}
+
+void ut_ptp_stat_dump(ut_ptp_ctx* ctx) {
+  ctx->impl.ptp[MTL_PORT_P] = &ctx->ptp;
+  ctx->impl.inf[MTL_PORT_P].ptp_get_time_fn = ptp_from_eth;
+  ctx->ptp.active = true;
+  ptp_stat(&ctx->ptp);
 }
 
 int ut_ptp_parse(ut_ptp_ctx* ctx, const uint8_t* msg, size_t len) {
