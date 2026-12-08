@@ -11,6 +11,11 @@ Then build and run MTL in the VM: [build guide](build_WIN.md),
 
 ## Host
 
+`script/mtl_win_vm_host.sh` does the host steps below: `check <pf>` reads
+the driver, the SR-IOV capability, the NUMA node, the VFs and the host
+settings; `vfs` and `unit` make the VFs (also at each boot); `pin` writes the
+hookscript of step 6.
+
 1. **Use the out-of-tree `ice` driver** of `versions.env`
    (`script/build_drivers.sh --driver ice`). The in-tree driver of the kernel
    gives a VF no rate limit and no flow rules. Build it again after each new
@@ -27,6 +32,29 @@ Then build and run MTL in the VM: [build guide](build_WIN.md),
     ip link set <pf_netdev> vf 1 mac 02:00:00:00:00:02 trust on spoofchk off
     ```
 
+    The script does the same, binds the VFs to vfio-pci, gives them the RSS
+    LUT of the next step, and installs a unit that does it at each boot:
+
+    ```bash
+    sudo script/mtl_win_vm_host.sh unit <pf_netdev> 2 --mac 02:00:15:09:01 --vlan 151
+    ```
+
+    `--vlan` sets a port VLAN: the PF adds the tag to each frame of the VF and
+    removes it from each frame to the VF, so the VM sends untagged frames and
+    stays in its VLAN. The switch port of the PF must then carry that VLAN
+    tagged (a trunk).
+
+    A card with no SR-IOV capability (`check` says so: no
+    `sriov_totalvfs`, also with "SR-IOV Support" on in the firmware setup)
+    has its SR-IOV off in the NIC configuration. Turn on SR-IOV
+    ("Virtualization Mode") in the NIC configuration of the firmware setup,
+    or give the PF itself to the VM (`hostpci0: <pf>,pcie=1`) and its device
+    ID to the installer (`/HWIDS="PCI\VEN_8086&DEV_12D2"` for E830-CC).
+    A PF has no port VLAN: put the VLAN on the switch port (native VLAN).
+    NetUIO gives a PF no MSI-X, so a PF interrupt is legacy INTx: with
+    `--ptp`, an E810 PF stopped the whole card, and each VM on it, after
+    about 30 s. Give such a card to one VM only.
+
 1. **Give each VF a 512-entry RSS LUT** while no VM uses it:
    `echo 512 > /sys/bus/pci/devices/<vf>/rss_lut_vf_attr` (out-of-tree `ice`
    only; `script/nicctl.sh create_vf` does it). The VF then has more than 16
@@ -34,6 +62,12 @@ Then build and run MTL in the VM: [build guide](build_WIN.md),
    MTL test takes 2 sets; an E830 VF with the large LUT took 10 sets with no
    lost frame. Do not write the LUT while the VF resets (just after a bind,
    or while a VM starts or stops): the write races the reset.
+
+   On Windows, a VF that asks for more than 16 queue pairs can hang: the PF
+   grants the request ("VF 1 granted request of 21 queues"), but the reset
+   of the VF that follows does not end under NetUIO. When a VM needs more
+   than 16 queues on a port, give it more VFs and put a part of the sessions
+   on each (`run_test.ps1 -Ports <tx>,<rx>,<tx2>,<rx2>`).
 
 1. **A VF to VF stream needs no cable**: the switch of the adapter carries it.
    A multicast stream also goes out of the PF port, and the network switch
@@ -54,7 +88,13 @@ Then build and run MTL in the VM: [build guide](build_WIN.md),
     ```
 
     Also set `kernel.numa_balancing = 0` in a file of `/etc/sysctl.d/`: the
-    scan of NUMA balancing stops the vCPU threads. The siblings 192-215 stay
+    scan of NUMA balancing stops the vCPU threads.
+    `sudo script/mtl_win_vm_host.sh isolate 64-79` does both for the CPUs of
+    the vCPUs and their SMT siblings, with `irqaffinity` on each other CPU,
+    in `/etc/default/grub.d/mtl-isolation.cfg` (or with
+    `proxmox-boot-tool refresh` on a host that boots with it). Restart the
+    host, then check `/sys/devices/system/cpu/nohz_full` and
+    `/sys/devices/system/cpu/isolated`. The siblings 192-215 stay
     for the QEMU threads (next step), and 216-223, the siblings of the
     scheduler vCPUs, stay free. Then the host tick stops on these CPUs.
     Measured with one busy thread on each scheduler CPU of the VM: before,
@@ -88,6 +128,24 @@ Then build and run MTL in the VM: [build guide](build_WIN.md),
     `chmod 755` the file, then `qm set <vmid> --hookscript
     local:snippets/pin-vcpus.sh --affinity 64-95,192-215`. With libvirt, use
     `<vcpupin>` and `<emulatorpin>` of `<cputune>`.
+    `sudo script/mtl_win_vm_host.sh pin <vmid> <pf> <vcpus>` writes such a
+    hookscript for the NUMA node of the PF and prints the `qm set` line.
+    The hookscript runs at each start; do not change the affinity of a
+    running VM by hand, because the next start does not keep it.
+
+1. **Put each vCPU on the host node of the memory of its guest NUMA node.**
+   A vCPU on another node, also on another SNC domain of the same socket,
+   ran about 2 times slower (an RX loop of 68 us in place of 4 us), and an
+   RX VM with 16.7 GB of its memory on the other socket dropped 19 million
+   packets. `numastat -p <pid of QEMU>` gives the node of the memory.
+
+1. **Put the PTP grandmaster on the other side of the wire.** A grandmaster
+   on the PF of the VFs gets no RX timestamp for a Delay_Req that loops back
+   in the switch of the adapter ("received DELAY_REQ without timestamp").
+   Use a port of another host, or another card, that the network switch
+   connects. MTL takes the first Announce of each domain: when the network
+   has a grandmaster in domain 0, use another domain for the MTL
+   grandmaster, so the PTP clients of the lab do not follow it.
 
 ## VM
 
