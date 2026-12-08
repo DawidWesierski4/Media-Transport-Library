@@ -345,17 +345,21 @@ unit_sources = [
 if is_windows
   # MTL builds these paths on Linux alone, or mingw-w64 lacks the call that the
   # unit needs: the kernel socket backend, the dlopen() PMD directory and the ELF
-  # symbols of the iavf PMD, the sysfs DMA probe, the UNIX socket instance, the
-  # NUMA memory policy and lcore affinity of the scheduler (and each test of
-  # sch/mt_sch_harness.c), mprotect() and open_memstream().
+  # symbols of the iavf PMD, the sysfs DMA probe and the ELF interposition of the
+  # DMA converter, the UNIX socket instance, the NUMA memory policy and lcore
+  # affinity of the scheduler (and each test of sch/mt_sch_harness.c), mprotect()
+  # and open_memstream().
   unit_posix_only = [
     'dev/mt_dev_eal_pmd_dir_test.cpp',
     'dev/iavf_intr_unregister_test.cpp',
+    'dev/mt_flow_iavf_reset_test.cpp',
     'datapath/mt_dp_socket_harness.c',
     'datapath/mt_dp_socket_tx_test.cpp',
     'datapath/mt_dp_socket_rx_test.cpp',
     'dma/mt_dma_auto_harness.c',
     'dma/mt_dma_auto_test.cpp',
+    'dma/st_cvt_dma_harness.c',
+    'dma/st_cvt_dma_test.cpp',
     'main/mt_instance_harness.c',
     'main/mt_instance_test.cpp',
     'sch/mt_sch_harness.c',
@@ -366,9 +370,11 @@ if is_windows
     'sch/mt_sch_lcore_test.cpp',
     'sch/mt_sch_quiescent_test.cpp',
     'sch/mt_sch_put_test.cpp',
+    'sch/mt_sch_lcore_shm_test.cpp',
     'session/rtcp_attack_harness.c',
     'session/rtcp/nack_attack_test.cpp',
     'session/rtcp/copy_pool_test.cpp',
+    'session/rtcp/buffer_reset_test.cpp',
     'pipeline/st40p_tx_fbs_test.cpp',
   ]
   unit_windows_sources = []
