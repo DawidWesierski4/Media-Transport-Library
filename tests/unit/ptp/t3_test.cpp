@@ -144,10 +144,12 @@ TEST_F(PtpT3NoTxTimestampTest, TimeoutsInARowReportOnceAtTheLimit) {
   EXPECT_TRUE(ut_ptp_t3_no_tx_ts_reported(ctx_));
 }
 
+/* Before the limit, a valid TX timestamp resets the count. At the limit the
+ * port takes software timestamps for good (PtpT3SoftwareFallbackTest). */
 TEST_F(PtpT3NoTxTimestampTest, ValidTxTimestampResetsTheCount) {
   uint32_t limit = ut_ptp_t3_no_tx_ts_limit();
-  for (uint32_t i = 1; i <= limit; i++) RunOneTimeout(i);
-  ASSERT_TRUE(ut_ptp_t3_no_tx_ts_reported(ctx_));
+  for (uint32_t i = 1; i < limit; i++) RunOneTimeout(i);
+  ASSERT_EQ(ut_ptp_t3_timeout_in_a_row(ctx_), limit - 1);
 
   ut_ptp_set_read_tx_ret(0);
   ut_ptp_set_read_tx_ns(2000); /* after t2: a valid t3 */
@@ -158,4 +160,48 @@ TEST_F(PtpT3NoTxTimestampTest, ValidTxTimestampResetsTheCount) {
   EXPECT_EQ(ut_ptp_t3(ctx_), 2000u);
   EXPECT_EQ(ut_ptp_t3_timeout_in_a_row(ctx_), 0u);
   EXPECT_FALSE(ut_ptp_t3_no_tx_ts_reported(ctx_));
+}
+
+/* A PF that latches no TX timestamp (the E830 PF on NetUIO in a Windows VM)
+ * would never sync. At the limit of timeouts in a row, the port switches to the
+ * software timestamps of a port with no timesync (the VF path): t2 and t3 from
+ * the TSC, with the t2/t3 calibration. The TSC offset takes the PHC time at the
+ * switch, so the PTP time does not jump. */
+class PtpT3SoftwareFallbackTest : public PtpT3NoTxTimestampTest {};
+
+TEST_F(PtpT3SoftwareFallbackTest, BeforeTheLimitThePortKeepsHardwareTimestamps) {
+  uint32_t limit = ut_ptp_t3_no_tx_ts_limit();
+  for (uint32_t i = 1; i < limit; i++) RunOneTimeout(i);
+  EXPECT_FALSE(ut_ptp_no_timesync(ctx_));
+  EXPECT_FALSE(ut_ptp_calibrate_t2_t3(ctx_));
+}
+
+TEST_F(PtpT3SoftwareFallbackTest, AtTheLimitThePortSwitchesToSoftwareTimestamps) {
+  uint32_t limit = ut_ptp_t3_no_tx_ts_limit();
+  for (uint32_t i = 1; i < limit; i++) RunOneTimeout(i);
+  const uint64_t phc_ns = 1796750000000000000ull;
+  ut_ptp_set_raw_time(phc_ns);
+  RunOneTimeout(limit);
+
+  EXPECT_TRUE(ut_ptp_no_timesync(ctx_));
+  EXPECT_TRUE(ut_ptp_calibrate_t2_t3(ctx_));
+  EXPECT_EQ(ut_ptp_t3(ctx_), 0u); /* this cycle is dropped */
+  /* the time of the port continues from the PHC time, within 1 s */
+  int64_t jump = (int64_t)(ut_ptp_now(ctx_) - phc_ns);
+  EXPECT_GE(jump, 0);
+  EXPECT_LT(jump, 1000000000);
+}
+
+TEST_F(PtpT3SoftwareFallbackTest, TheSwitchHappensOnce) {
+  uint32_t limit = ut_ptp_t3_no_tx_ts_limit();
+  for (uint32_t i = 1; i <= limit; i++) RunOneTimeout(i);
+  int64_t delta = ut_ptp_no_timesync_delta(ctx_);
+  ut_ptp_set_raw_time(5); /* a later PHC value must not move the offset */
+  ut_ptp_set_t3_sequence_id(ctx_, limit + 1);
+  ut_ptp_set_t3_pending(ctx_, true, limit + 1);
+  ut_ptp_set_t3_deadline_ns(ctx_, 1);
+  ut_ptp_run_t3_handler(ctx_); /* software t3 now: after t2, so it completes */
+  EXPECT_TRUE(ut_ptp_no_timesync(ctx_));
+  EXPECT_EQ(ut_ptp_no_timesync_delta(ctx_), delta);
+  EXPECT_EQ(ut_ptp_t3_timeout_in_a_row(ctx_), 0u);
 }

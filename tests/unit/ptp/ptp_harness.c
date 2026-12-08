@@ -341,6 +341,15 @@ bool ut_ptp_t3_no_tx_ts_reported(const ut_ptp_ctx* ctx) {
 uint32_t ut_ptp_t3_no_tx_ts_limit(void) {
   return MT_PTP_T3_NO_TX_TS_LIMIT;
 }
+bool ut_ptp_no_timesync(const ut_ptp_ctx* ctx) {
+  return ctx->ptp.no_timesync;
+}
+bool ut_ptp_calibrate_t2_t3(const ut_ptp_ctx* ctx) {
+  return ctx->ptp.calibrate_t2_t3;
+}
+uint64_t ut_ptp_now(ut_ptp_ctx* ctx) {
+  return ptp_get_raw_time(&ctx->ptp);
+}
 int32_t ut_ptp_result_claimed(const ut_ptp_ctx* ctx) {
   return rte_atomic32_read(&ctx->ptp.result_claimed);
 }

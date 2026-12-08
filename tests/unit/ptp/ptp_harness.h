@@ -124,6 +124,10 @@ int32_t ut_ptp_stat_t3_timeout(const ut_ptp_ctx* ctx);
 uint32_t ut_ptp_t3_timeout_in_a_row(const ut_ptp_ctx* ctx);
 bool ut_ptp_t3_no_tx_ts_reported(const ut_ptp_ctx* ctx);
 uint32_t ut_ptp_t3_no_tx_ts_limit(void);
+bool ut_ptp_no_timesync(const ut_ptp_ctx* ctx);
+bool ut_ptp_calibrate_t2_t3(const ut_ptp_ctx* ctx);
+/* the time of the port now: the PHC, or the TSC plus no_timesync_delta */
+uint64_t ut_ptp_now(ut_ptp_ctx* ctx);
 int32_t ut_ptp_result_claimed(const ut_ptp_ctx* ctx);
 
 #ifdef __cplusplus
