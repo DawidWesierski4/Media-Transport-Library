@@ -7,7 +7,7 @@
 ;
 ; Silent install (all options are optional):
 ;   mtl-<version>-win64-setup.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART
-;     /TASKS="host,drivers,desktopicon" /SCHEDCPUS=auto /MTLUSER=<user>
+;     /TASKS="host,drivers,desktopicon,updates" /SCHEDCPUS=auto /MTLUSER=<user>
 ;     /HWIDS="PCI\VEN_8086&DEV_1592" /EWDK=<EWDK folder or ISO>
 
 #ifndef MtlVersion
@@ -48,6 +48,8 @@ WizardStyle=modern
 Name: host; Description: "Set up Windows for MTL: test signing, large pages, reserved CPUs, power plan (windows_setup.ps1)"
 Name: drivers; Description: "Build and install the NetUIO and virt2phys drivers with the EWDK (install_drivers.ps1)"; Check: EwdkFound
 Name: desktopicon; Description: "Put ""MTL test"" on the desktop: 2 video, 2 audio and 2 ancillary streams, port 0 to port 1"
+; An update stops the CPUs of Windows for up to 45 ms. Uninstall turns the updates on again.
+Name: updates; Description: "Stop Windows Update (also the Defender signature updates through it), for long stream runs (windows_setup.ps1 -Items updates)"; Flags: unchecked
 
 [Files]
 Source: "{#StageDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
@@ -231,6 +233,13 @@ begin
     if Code <> 0 then
       SuppressibleMsgBox('windows_setup.ps1 did not apply each setting (exit code ' + IntToStr(Code) +
         '). See ' + LogFile('windows_setup.log') + '.', mbError, MB_OK, IDOK);
+  end;
+  if WizardIsTaskSelected('updates') then begin
+    WizardForm.StatusLabel.Caption := 'Stopping Windows Update...';
+    Code := RunScript('windows_setup.ps1', 'apply -Items updates', 'windows_setup_updates.log');
+    if Code <> 0 then
+      SuppressibleMsgBox('windows_setup.ps1 did not stop Windows Update (exit code ' + IntToStr(Code) +
+        '). See ' + LogFile('windows_setup_updates.log') + '.', mbError, MB_OK, IDOK);
   end;
   if WizardIsTaskSelected('drivers') then begin
     WizardForm.StatusLabel.Caption := 'Building and installing the NetUIO and virt2phys drivers...';

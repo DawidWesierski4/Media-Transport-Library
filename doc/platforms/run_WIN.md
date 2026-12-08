@@ -89,13 +89,17 @@ Each frame arrived. In a VM, also do the host steps of the
    Setup excludes the MTL folders, `C:\dpdk` and `RxTxApp.exe` from the
    Defender scans, but it does not stop the updates. Let them run outside
    the times when MTL sends streams. `Stop-Service` is not sufficient: a
-   trigger starts the services again. For a test, disable them, and enable
-   them again after it:
+   trigger starts the services again. For a long test, the item `updates` of
+   `windows_setup.ps1` disables Windows Update (the services `wuauserv` and
+   `UsoSvc`, and the policy `NoAutoUpdate`), and with it the Defender
+   signature updates, and records the old values. The installer does it
+   with the task "Stop Windows Update" (off by default). Put them back after
+   the test:
 
     ```powershell
-    foreach ($s in 'wuauserv', 'UsoSvc') { Set-Service $s -StartupType Disabled; Stop-Service $s -Force }
+    .\windows_setup.ps1 apply -Items updates
     # the test
-    Set-Service wuauserv -StartupType Manual; Set-Service UsoSvc -StartupType Automatic
+    .\windows_setup.ps1 undo -Items updates
     ```
 
 1. **Do not start a long test just after a start of Windows.** In the first

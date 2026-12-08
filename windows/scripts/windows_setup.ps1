@@ -33,6 +33,13 @@ The items, in order:
              C:\msys64 and C:\dpdk for a source build; the default process
              is RxTxApp.exe.
   vbs        Virtualization-based security and Memory Integrity off.
+  updates    Only when -Items names it: no Windows Update while MTL runs.
+             The services wuauserv and UsoSvc are disabled and stopped, and
+             the policy NoAutoUpdate is 1. The Defender signature updates
+             come through Windows Update, so they stop too. An update
+             stops the CPUs of Windows: a Defender update stopped a VM for
+             22 ms, and its RX port dropped 333290 packets. Use it for a
+             long run, and run undo -Items updates after it.
 
 apply records the value of an item before it changes the item, in
 C:\ProgramData\mtl-windows-setup\state.json, and only the first time. undo
@@ -49,13 +56,14 @@ its threads. With fewer than 4 cores, auto reserves no CPU.
 .\windows_setup.ps1 apply -SchedulerCpus auto
 .\windows_setup.ps1 status
 .\windows_setup.ps1 undo -Items cpusets,irq
+.\windows_setup.ps1 apply -Items updates
 #>
 param(
     [Parameter(Position = 0)]
     [ValidateSet('status', 'apply', 'undo')]
     [string]$Action = 'status',
     [string]$SchedulerCpus = '',
-    [ValidateSet('testsign', 'lockpages', 'dirs', 'path', 'cpusets', 'irq', 'power', 'defender', 'vbs')]
+    [ValidateSet('testsign', 'lockpages', 'dirs', 'path', 'cpusets', 'irq', 'power', 'defender', 'vbs', 'updates')]
     [string[]]$Items = @('testsign', 'lockpages', 'dirs', 'path', 'cpusets', 'irq', 'power', 'defender', 'vbs'),
     [string]$User = $env:USERNAME,
     [string[]]$ExcludePaths = @(),
@@ -76,6 +84,8 @@ $StateFile = Join-Path $env:ProgramData 'mtl-windows-setup\state.json'
 $KernelKey = 'HKLM:\SYSTEM\CurrentControlSet\Control\Session Manager\kernel'
 $DgKey = 'HKLM:\SYSTEM\CurrentControlSet\Control\DeviceGuard'
 $HvciKey = "$DgKey\Scenarios\HypervisorEnforcedCodeIntegrity"
+$WuKey = 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate\AU'
+$WuServices = @('wuauserv', 'UsoSvc')
 $UltimateGuid = 'e9a42b02-d5df-448d-aa00-03f14749eb61'
 $HighPerfGuid = '8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c'
 $script:NeedRestart = @()
@@ -564,6 +574,38 @@ function Item-Vbs([string]$act, $state) {
     }
 }
 
+function Item-Updates([string]$act, $state) {
+    $svc = @($WuServices | ForEach-Object { Get-Service $_ -ErrorAction SilentlyContinue } | Where-Object { $_ })
+    $policy = Get-RegValue $WuKey 'NoAutoUpdate'
+    $good = ($policy -eq 1) -and -not @($svc | Where-Object { $_.StartType -ne 'Disabled' -or $_.Status -ne 'Stopped' }).Count
+    $text = "$(@($svc | ForEach-Object { "$($_.Name) $($_.StartType) $($_.Status)" }) -join ', '), NoAutoUpdate $policy"
+    switch ($act) {
+        'status' { return Result 'updates' $(if ($good) { 'ok' } else { 'differs' }) $text }
+        'apply' {
+            if ($good) { return Result 'updates' 'ok' $text }
+            if (-not $state.PSObject.Properties['updates']) {
+                $before = @{ policy = $policy; services = @{} }
+                foreach ($s in $svc) { $before.services[$s.Name] = [string]$s.StartType }
+                Set-StateItem $state 'updates' $before
+            }
+            foreach ($s in $svc) {
+                Set-Service -Name $s.Name -StartupType Disabled
+                Stop-Service -Name $s.Name -Force -ErrorAction SilentlyContinue
+            }
+            Restore-RegValue $WuKey 'NoAutoUpdate' 1 'DWord'
+            return Result 'updates' 'set' 'Windows Update off'
+        }
+        'undo' {
+            if (-not $state.PSObject.Properties['updates']) { return Result 'updates' 'ok' 'nothing to undo' }
+            $old = $state.updates
+            foreach ($p in $old.services.PSObject.Properties) { Set-Service -Name $p.Name -StartupType $p.Value }
+            Restore-RegValue $WuKey 'NoAutoUpdate' $old.policy 'DWord'
+            Remove-StateItem $state 'updates'
+            return Result 'updates' 'set' 'Windows Update settings back'
+        }
+    }
+}
+
 # ---------------------------------------------------------------------------
 # Main
 # ---------------------------------------------------------------------------
@@ -571,9 +613,11 @@ function Item-Vbs([string]$act, $state) {
 $state = Get-State
 $map = @{
     testsign = 'Item-TestSign'; lockpages = 'Item-LockPages'; dirs = 'Item-Dirs'; path = 'Item-Path'; cpusets = 'Item-CpuSets'
-    irq = 'Item-Irq'; power = 'Item-Power'; defender = 'Item-Defender'; vbs = 'Item-Vbs'
+    irq = 'Item-Irq'; power = 'Item-Power'; defender = 'Item-Defender'; vbs = 'Item-Vbs'; updates = 'Item-Updates'
 }
-$order = @('testsign', 'lockpages', 'dirs', 'path', 'cpusets', 'irq', 'power', 'defender', 'vbs')
+$order = @('testsign', 'lockpages', 'dirs', 'path', 'cpusets', 'irq', 'power', 'defender', 'vbs', 'updates')
+# apply does updates only when -Items names it; status and undo do each item.
+if ($Action -ne 'apply' -and -not $PSBoundParameters.ContainsKey('Items')) { $Items = $order }
 if ($Action -eq 'undo') { [array]::Reverse($order) }
 $results = foreach ($name in ($order | Where-Object { $Items -contains $_ })) {
     try { & $map[$name] $Action $state }
