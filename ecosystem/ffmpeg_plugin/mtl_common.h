@@ -17,7 +17,11 @@
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301 USA
  */
 
+#ifdef _WIN32
+#include <ws2tcpip.h> /* inet_pton */
+#else
 #include <arpa/inet.h>
+#endif
 #include <mtl/st30_api.h>
 #include <mtl/st_pipeline_api.h>
 

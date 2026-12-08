@@ -36,11 +36,18 @@ enum st_fps framerate_to_st_fps(AVRational framerate) {
   return st_frame_rate_to_st_fps(fps);
 }
 
+#ifdef CLOCK_TAI
+#define MTL_FFMPEG_TAI_CLOCK CLOCK_TAI
+#else
+/* Windows has no TAI clock: take UTC */
+#define MTL_FFMPEG_TAI_CLOCK CLOCK_REALTIME
+#endif
+
 static uint64_t mtl_get_tai_time(void* priv) {
   struct timespec ts;
 
   (void)priv;
-  if (clock_gettime(CLOCK_TAI, &ts) < 0) return 0;
+  if (clock_gettime(MTL_FFMPEG_TAI_CLOCK, &ts) < 0) return 0;
   return (uint64_t)ts.tv_sec * NS_PER_S + ts.tv_nsec;
 }
 
