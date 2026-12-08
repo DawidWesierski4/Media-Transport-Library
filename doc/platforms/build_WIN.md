@@ -93,6 +93,7 @@ The Windows patches of DPDK 26.07:
 | 0004 | Fixes a crash in `rte_eal_alarm_cancel()` |
 | 0005 | Lets the iavf VF read its admin queue on Windows. Without it, each VF command times out. |
 | 0006 | Resets a VF that a killed process left active, so the next start works with no device restart |
+| 0007 | Fixes a crash when a timer of a cancelled alarm has already expired. MTL PTP cancels an alarm at each Sync, so without it a process with `--ptp` stops in minutes. |
 
 ## 3. Build MTL
 
