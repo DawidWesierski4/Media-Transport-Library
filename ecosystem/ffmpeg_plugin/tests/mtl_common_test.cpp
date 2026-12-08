@@ -1101,3 +1101,29 @@ TEST_F(FfmpegMtlCommonTest, TxSessionSendsOnBothSelectedPorts) {
   EXPECT_STREQ(port.port[MTL_SESSION_PORT_P], "0000:03:00.0");
   EXPECT_STREQ(port.port[MTL_SESSION_PORT_R], "0000:01:00.0");
 }
+
+/* -lcores gives the MTL scheduler threads their CPUs. With no value MTL takes
+ * any CPU, and two FFmpeg processes in two Windows sessions do not see each
+ * other's lcores, so both can take the same shared CPU. */
+TEST_F(FfmpegMtlCommonTest, LcoresGoToTheInitParams) {
+  StDevArgs args = {};
+  args.lcores = const_cast<char*>("12-13");
+
+  int idx = -1;
+  mtl_handle handle = ut_ffmpeg_get(&args, &idx);
+  ASSERT_NE(handle, nullptr);
+  const mtl_init_params* params = ut_ffmpeg_last_init_params();
+  ASSERT_NE(params->lcores, nullptr);
+  EXPECT_STREQ(params->lcores, "12-13");
+  ASSERT_EQ(ut_ffmpeg_put(handle), 0);
+}
+
+TEST_F(FfmpegMtlCommonTest, NoLcoresLetsMtlSelect) {
+  StDevArgs args = {};
+
+  int idx = -1;
+  mtl_handle handle = ut_ffmpeg_get(&args, &idx);
+  ASSERT_NE(handle, nullptr);
+  EXPECT_EQ(ut_ffmpeg_last_init_params()->lcores, nullptr);
+  ASSERT_EQ(ut_ffmpeg_put(handle), 0);
+}

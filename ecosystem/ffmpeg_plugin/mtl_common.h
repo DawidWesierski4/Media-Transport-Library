@@ -90,6 +90,12 @@
 #define MTL_RX_DEV_ARGS                                                                    \
   {"p_port",           "mtl p port",  OFFSET(devArgs.port[MTL_PORT_P]),                    \
    AV_OPT_TYPE_STRING, {.str = NULL}, .flags = DEC},                                       \
+      {"lcores",                                                                           \
+       "mtl scheduler CPUs, for example 8-11",                                             \
+       OFFSET(devArgs.lcores),                                                             \
+       AV_OPT_TYPE_STRING,                                                                 \
+       {.str = NULL},                                                                      \
+       .flags = DEC},                                                                      \
       {"r_port",           "mtl r port",  OFFSET(devArgs.port[MTL_PORT_R]),                \
        AV_OPT_TYPE_STRING, {.str = NULL}, .flags = DEC},                                   \
       {"p_sip",       "mtl local ip", OFFSET(devArgs.sip[MTL_PORT_P]), AV_OPT_TYPE_STRING, \
@@ -374,6 +380,12 @@
        ENC},                                                                               \
       {"pacing_way",       "set packet pacing way", OFFSET(devArgs.pacing_way),            \
        AV_OPT_TYPE_STRING, {.str = NULL},           .flags = ENC},                         \
+      {"lcores",                                                                           \
+       "mtl scheduler CPUs, for example 8-11",                                             \
+       OFFSET(devArgs.lcores),                                                             \
+       AV_OPT_TYPE_STRING,                                                                 \
+       {.str = NULL},                                                                      \
+       .flags = ENC},                                                                      \
       {"ptp_pi",                                                                           \
        "use PI controller for built-in PTP (PF only)",                                     \
        OFFSET(devArgs.ptp_pi),                                                             \
@@ -424,6 +436,8 @@ typedef struct StDevArgs {
   int rx_queues_cnt[MTL_PORT_MAX];
   char* dma_dev;
   int dma_auto;
+  /* the CPUs of the MTL scheduler threads, for example 8-11 */
+  char* lcores;
   int ptp_enable;
   char* pacing_way;
   int ptp_pi;
