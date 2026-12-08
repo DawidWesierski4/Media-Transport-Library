@@ -44,6 +44,25 @@ uninstall MTL in Settings > Apps.
    ports must reach each other: two VFs of one PF, or two PFs on one network.
    A VF takes 2 sets, or more with a large VF (VM guide).
 
+1. From a PowerShell window as administrator, `run_test.ps1` of
+   `C:\Program Files\MTL\scripts` takes options. Over SSH, give `-Detach`:
+   Windows OpenSSH stops each process of a session when the session closes,
+   and `-Detach` starts the test in a process that does not end with it. The
+   output goes to `C:\ProgramData\MTL\test\run_test.out`.
+
+    ```powershell
+    .\run_test.ps1 -Sets 1 -Seconds 60 -Ptp              # MTL PTP client; gives the grandmaster and the delta
+    .\run_test.ps1 -Sets 2 -Seconds 4h -Ptp -Avx512 -Detach
+    .\run_test.ps1 -DstMac 00:00:00:00:01:01 -Ip 192.168.151.10,192.168.151.20
+    .\run_test.ps1 -Ports 0000:01:00.0,0000:02:00.0,0000:03:00.0,0000:04:00.0 -Sets 4
+    .\run_test.ps1 -Extra '--tx_copy_once --nb_rx_desc 4096'
+    ```
+
+    `-Ptp` adds `--ptp --dedicated_sys_lcore`. `-Avx512` adds
+    `--rxtx_simd_512`. Four ports give two TX and RX pairs, with half of the
+    sets on each pair: use it when one VF has too few queues (VM guide).
+    `Get-Help .\run_test.ps1 -Full` gives each option.
+
 1. To run your own streams, start from the configuration of the test,
    `C:\ProgramData\MTL\test\test.json`:
 
