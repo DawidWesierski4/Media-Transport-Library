@@ -26,3 +26,16 @@ TEST_F(PtpResultTest, ResetClearsBothExpectedPathDeltas) {
   EXPECT_EQ(ut_ptp_expect_t2_t1_delta_avg(ctx_), 0);
   EXPECT_EQ(ut_ptp_expect_t4_t3_delta_avg(ctx_), 0);
 }
+
+TEST_F(PtpResultTest, ExpectResultAvgIsTheMeanOfTenDeltas) {
+  ut_ptp_set_delta_result_cnt(ctx_, 11);
+  for (int i = 0; i < 10; i++) {
+    /* delta = ((t4 - t3) - (t2 - t1)) / 2 = (4000 - 2000) / 2 = 1000 */
+    ut_ptp_set_t1(ctx_, 10000);
+    ut_ptp_set_t2(ctx_, 12000);
+    ut_ptp_set_t3(ctx_, 20000);
+    ut_ptp_set_t4(ctx_, 24000);
+    ASSERT_EQ(ut_ptp_parse_result(ctx_), 0);
+  }
+  EXPECT_EQ(ut_ptp_expect_result_avg(ctx_), 1000);
+}

@@ -69,6 +69,7 @@ void ut_ptp_set_expect_t4_t3_delta_avg(ut_ptp_ctx* ctx, int32_t avg);
 /* Return values of the mocked rte_eth_timesync_read_time and _adjust_time (default 0). */
 void ut_ptp_set_read_time_ret(int ret);
 void ut_ptp_set_adjust_time_ret(int ret);
+void ut_ptp_set_delta_result_cnt(ut_ptp_ctx* ctx, uint64_t cnt);
 void ut_ptp_set_last_sync_ts(ut_ptp_ctx* ctx, uint64_t last_sync_ts);
 void ut_ptp_set_raw_time(uint64_t raw_ns);
 /* The mocked NIC PHC, moved only by rte_eth_timesync_adjust_time(). Lets a test
@@ -147,6 +148,7 @@ bool ut_ptp_calibrate_t2_t3(const ut_ptp_ctx* ctx);
 /* the time of the port now: the PHC, or the TSC plus no_timesync_delta */
 uint64_t ut_ptp_now(ut_ptp_ctx* ctx);
 int32_t ut_ptp_result_claimed(const ut_ptp_ctx* ctx);
+int32_t ut_ptp_expect_result_avg(const ut_ptp_ctx* ctx);
 int32_t ut_ptp_expect_t2_t1_delta_avg(const ut_ptp_ctx* ctx);
 int32_t ut_ptp_expect_t4_t3_delta_avg(const ut_ptp_ctx* ctx);
 

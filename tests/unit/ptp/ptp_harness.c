@@ -225,6 +225,10 @@ void ut_ptp_set_expect_t4_t3_delta_avg(ut_ptp_ctx* ctx, int32_t avg) {
   ctx->ptp.expect_t4_t3_delta_avg = avg;
 }
 
+void ut_ptp_set_delta_result_cnt(ut_ptp_ctx* ctx, uint64_t cnt) {
+  ctx->ptp.delta_result_cnt = cnt;
+}
+
 void ut_ptp_set_last_sync_ts(ut_ptp_ctx* ctx, uint64_t last_sync_ts) {
   ctx->ptp.last_sync_ts = last_sync_ts;
 }
@@ -433,6 +437,9 @@ uint64_t ut_ptp_now(ut_ptp_ctx* ctx) {
 }
 int32_t ut_ptp_result_claimed(const ut_ptp_ctx* ctx) {
   return rte_atomic32_read(&ctx->ptp.result_claimed);
+}
+int32_t ut_ptp_expect_result_avg(const ut_ptp_ctx* ctx) {
+  return ctx->ptp.expect_result_avg;
 }
 int32_t ut_ptp_expect_t2_t1_delta_avg(const ut_ptp_ctx* ctx) {
   return ctx->ptp.expect_t2_t1_delta_avg;
