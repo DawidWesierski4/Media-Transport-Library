@@ -951,6 +951,14 @@ static void ptp_delay_req_task(struct mt_ptp_impl* ptp) {
     return;
   }
 
+  if (ptp->no_timesync) {
+    ptp->t3 = ptp_no_timesync_time(ptp);
+    dbg("%s(%d), t3 %" PRIu64 ", seq %d\n", __func__, port, ptp->t3, ptp->t3_sequence_id);
+    MT_USDT_PTP_MSG(ptp->port, 3, ptp->t3);
+    ptp_try_complete_result(ptp);
+    return;
+  }
+
 #if MT_PTP_USE_TX_TIME_STAMP
   /*
    * The PHY does not produce the tx timestamp until the DELAY_REQ has actually
@@ -1062,8 +1070,12 @@ static int ptp_parse_follow_up(struct mt_ptp_impl* ptp,
   MT_USDT_PTP_MSG(ptp->port, 1, ptp->t1);
 
 #if MT_PTP_USE_TX_TIMER
-  rte_eal_alarm_set(MT_PTP_DELAY_REQ_US + (ptp->port * MT_PTP_DELAY_STEP_US),
-                    ptp_delay_req_handler, ptp);
+  /* a software t3 is read after the burst: the alarm thread can be preempted there */
+  if (ptp->no_timesync)
+    ptp_delay_req_task(ptp);
+  else
+    rte_eal_alarm_set(MT_PTP_DELAY_REQ_US + (ptp->port * MT_PTP_DELAY_STEP_US),
+                      ptp_delay_req_handler, ptp);
 #else
   ptp_delay_req_task(ptp);
 #endif
