@@ -288,6 +288,10 @@ void ut_ptp_run_t3_handler(ut_ptp_ctx* ctx) {
   ptp_delay_req_read_tx_time_handler(&ctx->ptp);
 }
 
+void ut_ptp_result_reset(ut_ptp_ctx* ctx) {
+  ptp_result_reset(&ctx->ptp);
+}
+
 void ut_ptp_try_complete_result(ut_ptp_ctx* ctx) {
   ptp_try_complete_result(&ctx->ptp);
 }
@@ -429,4 +433,10 @@ uint64_t ut_ptp_now(ut_ptp_ctx* ctx) {
 }
 int32_t ut_ptp_result_claimed(const ut_ptp_ctx* ctx) {
   return rte_atomic32_read(&ctx->ptp.result_claimed);
+}
+int32_t ut_ptp_expect_t2_t1_delta_avg(const ut_ptp_ctx* ctx) {
+  return ctx->ptp.expect_t2_t1_delta_avg;
+}
+int32_t ut_ptp_expect_t4_t3_delta_avg(const ut_ptp_ctx* ctx) {
+  return ctx->ptp.expect_t4_t3_delta_avg;
 }
