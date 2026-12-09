@@ -17,6 +17,7 @@ core, the DSA (DMA) copies, and the wire compliance results.
 | `demo.ps1` | Web server on port 8080 (`-Role tx` or `-Role rx`). Starts and stops FFmpeg, reads the MTL stat dump, gives `/api/state`. The RX page also shows and controls the TX host. |
 | `demo.json` | Hosts, ports (BDF and IP), lcores, streams, MTL device options. `ffmpeg` empty: the FFmpeg of the MTL installer. |
 | `web/` | The dashboard. No external file. |
+| `launcher/` | The desktop app "MTL Live Demo": `build_launcher.ps1` draws the icon (`make_icon.ps1`), compiles `MtlLiveDemo.cs` with the csc of .NET Framework 4, and puts the shortcut on the desktop. The app starts the RX server and the streams when needed, then opens the dashboard in its own Edge window. |
 | `install_demo.ps1` | Copies the demo to `C:\mtl\demo\app`, opens TCP 8080, makes the desktop shortcut "MTL demo". |
 | `launch_demo.ps1` | Starts `demo.ps1` detached (WMI), for a start over SSH. |
 | `media/manifest.json` | The clips: NASA public domain videos from Wikimedia Commons, 120 frames each. |
