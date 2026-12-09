@@ -522,6 +522,13 @@ enum mtl_init_flag {
    * the launch time is on. See doc/design.md section 5.4.3.
    */
   MTL_FLAG_PTP_SHM = (MTL_BIT64(50)),
+  /**
+   * Windows only. Each scheduler lcore runs at THREAD_PRIORITY_HIGHEST, so a thread of
+   * normal priority on its CPU cannot preempt it. The process class stays the same, and
+   * the EAL alarm and interrupt threads run on the CPUs of no worker lcore. Not with
+   * MTL_FLAG_TASKLET_THREAD: such a scheduler thread has no CPU of its own.
+   */
+  MTL_FLAG_TASKLET_PRIORITY_HIGH = (MTL_BIT64(51)),
 
   /** Debug option to enable dropping some percentage of packets for
    *  testing redundant video streams only works for video, needs the

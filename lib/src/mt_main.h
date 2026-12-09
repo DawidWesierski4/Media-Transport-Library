@@ -1691,6 +1691,10 @@ static inline bool mt_user_ptp_tsc_source(struct mtl_main_impl* impl) {
     return false;
 }
 
+static inline bool mt_user_tasklet_priority_high(struct mtl_main_impl* impl) {
+  return mt_get_user_params(impl)->flags & MTL_FLAG_TASKLET_PRIORITY_HIGH;
+}
+
 /* if user enable tasklet thread */
 static inline bool mt_user_tasklet_thread(struct mtl_main_impl* impl) {
   if (mt_get_user_params(impl)->flags & MTL_FLAG_TASKLET_THREAD)

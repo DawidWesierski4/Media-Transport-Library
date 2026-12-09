@@ -61,6 +61,17 @@ typedef unsigned long int nfds_t;
 #define MT_ENABLE_P_SHARED /* default enable PTHREAD_PROCESS_SHARED */
 #endif
 
+/* THREAD_PRIORITY_HIGHEST or THREAD_PRIORITY_NORMAL for this thread; 0 or -errno */
+static inline int mt_thread_priority_high(bool high) {
+#ifdef WINDOWSENV
+  int priority = high ? THREAD_PRIORITY_HIGHEST : THREAD_PRIORITY_NORMAL;
+  return SetThreadPriority(GetCurrentThread(), priority) ? 0 : -EPERM;
+#else
+  (void)high;
+  return -ENOTSUP;
+#endif
+}
+
 static inline int mt_pthread_mutex_init(pthread_mutex_t* mutex,
                                         pthread_mutexattr_t* p_attr) {
 #ifdef MT_ENABLE_P_SHARED
