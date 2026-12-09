@@ -663,4 +663,6 @@ if ($script:NeedRestart.Count) {
     Write-Host "Restart Windows to finish: $($script:NeedRestart -join ', ')"
     if ($Restart) { Restart-Computer -Force }
 }
+# not the exit code of the last native program of the script
 if ($script:Failed) { exit 1 }
+exit 0

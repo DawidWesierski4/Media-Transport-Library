@@ -421,4 +421,6 @@ if ($Action -eq 'status') {
 }
 $results | Format-Table -AutoSize -Wrap | Out-String -Width 200 | Write-Host
 if ($script:NeedRestart) { Write-Host 'Restart Windows to load the drivers.' }
+# not the exit code of the last native program, as devcon 1 for "restart needed"
 if ($script:Failed) { exit 1 }
+exit 0

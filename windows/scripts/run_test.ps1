@@ -369,4 +369,6 @@ else {
         Write-Host "The port has $($cut.Matches[0].Groups[2].Value) RX queues, and each set needs 6: use fewer sets, or a VF with a 512-entry RSS LUT (doc/vm_WIN.md)." -ForegroundColor Yellow
     }
 }
+# not the exit code of the last native program of the script
 if (-not $pass) { exit 1 }
+exit 0
