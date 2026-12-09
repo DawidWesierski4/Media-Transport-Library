@@ -110,8 +110,10 @@ Each frame arrived. In a VM, also do the host steps of the
 1. **Plan the Windows updates.** An update of the Defender security
    intelligence stopped the VM for 22 ms during a test, and the RX port
    dropped 333290 packets; a scan of Windows Update stopped it for 45 ms.
-   Setup excludes the MTL folders, `C:\dpdk` and `RxTxApp.exe` from the
-   Defender scans, but it does not stop the updates. Let them run outside
+   Setup excludes the MTL folders, `C:\dpdk`, `RxTxApp.exe`, `ffmpeg.exe`,
+   `ffplay.exe` and `ffprobe.exe` from the Defender scans: with no exclusion,
+   Defender used 1.8 CPUs to scan the files that FFmpeg wrote, and the RX lost
+   each stream. Setup does not stop the updates. Let them run outside
    the times when MTL sends streams. `Stop-Service` is not sufficient: a
    trigger starts the services again. For a long test, the item `updates` of
    `windows_setup.ps1` disables Windows Update (the services `wuauserv` and

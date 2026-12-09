@@ -30,8 +30,9 @@ The items, in order:
   defender   Microsoft Defender exclusions for -ExcludePaths and for the
              files that the processes of -ExcludeProcesses open. The default
              paths are the folder of the installer and C:\dpdk, or C:\mtl,
-             C:\msys64 and C:\dpdk for a source build; the default process
-             is RxTxApp.exe.
+             C:\msys64 and C:\dpdk for a source build; the default processes
+             are RxTxApp.exe, and ffmpeg.exe, ffplay.exe and ffprobe.exe
+             (the FFmpeg with the MTL devices writes its files anywhere).
   vbs        Virtualization-based security and Memory Integrity off.
   dps        The Diagnostic Policy Service (DPS) disabled and stopped. Its
              resource usage monitor (SRUM) reads the pool tag table of the
@@ -75,7 +76,7 @@ param(
     [string[]]$Items = @('testsign', 'lockpages', 'dirs', 'path', 'cpusets', 'irq', 'power', 'defender', 'vbs', 'dps'),
     [string]$User = $env:USERNAME,
     [string[]]$ExcludePaths = @(),
-    [string[]]$ExcludeProcesses = @('RxTxApp.exe'),
+    [string[]]$ExcludeProcesses = @('RxTxApp.exe', 'ffmpeg.exe', 'ffplay.exe', 'ffprobe.exe'),
     [Alias('MsysBin')]
     [string]$BinDir = '',
     [switch]$Restart
