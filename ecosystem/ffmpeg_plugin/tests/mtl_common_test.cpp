@@ -32,6 +32,11 @@ struct FfmpegOptionContext {
   StTxSessionPortArgs portArgs;
 };
 
+struct FfmpegRxOptionContext {
+  StDevArgs devArgs;
+  StRxSessionPortArgs portArgs;
+};
+
 static constexpr int kEncodingOptionFlag = UT_FFMPEG_ENC_FLAG;
 static const AVOption* const kTxOptions = ut_ffmpeg_tx_options;
 
@@ -207,19 +212,15 @@ TEST_F(FfmpegMtlCommonTest, LonePort7CompactsToSessionPrimary) {
   EXPECT_STREQ(port.port[MTL_SESSION_PORT_P], "0000:07:00.0");
 }
 
-TEST_F(FfmpegMtlCommonTest, RxSessionOnlyExplicitPortsRemainSupported) {
+TEST_F(FfmpegMtlCommonTest, RxSessionRejectsExplicitPortsWithNoLoadedPort) {
   StDevArgs dev_args = {};
   StRxSessionPortArgs rx_args = {};
   rx_args.port[MTL_SESSION_PORT_P] = const_cast<char*>("kernel:eth0");
   rx_args.port[MTL_SESSION_PORT_R] = const_cast<char*>("kernel:eth1");
+  rx_args.sip[MTL_SESSION_PORT_R] = const_cast<char*>("239.1.1.2");
   st_rx_port rx_port = {};
 
-  ASSERT_EQ(rx_port.num_port, 0);
-  ASSERT_EQ(rx_port.port[MTL_SESSION_PORT_P][0], '\0');
-  ASSERT_EQ(ut_ffmpeg_parse_rx_port(&dev_args, &rx_args, &rx_port), 0);
-  ASSERT_EQ(rx_port.num_port, 2);
-  EXPECT_STREQ(rx_port.port[MTL_SESSION_PORT_P], "kernel:eth0");
-  EXPECT_STREQ(rx_port.port[MTL_SESSION_PORT_R], "kernel:eth1");
+  EXPECT_EQ(ut_ffmpeg_parse_rx_port(&dev_args, &rx_args, &rx_port), AVERROR(EINVAL));
 }
 
 TEST_F(FfmpegMtlCommonTest, TxSessionRejectsInvalidDestinationIp) {
@@ -292,6 +293,7 @@ TEST_F(FfmpegMtlCommonTest, RxSessionValidatesUdpAndPayloadBoundaries) {
       {0, 0x80, AVERROR(EINVAL)},
   };
   StDevArgs dev_args = {};
+  dev_args.port[MTL_PORT_P] = const_cast<char*>("kernel:eth0");
 
   for (const ValidationCase& test : cases) {
     SCOPED_TRACE(testing::Message()
@@ -1399,4 +1401,127 @@ TEST_F(FfmpegMtlCommonTest, LatencyStatResetStartsANewPeriod) {
   EXPECT_EQ(stat.frames, 0u);
   EXPECT_FALSE(mtl_latency_stat_due(&stat, 4034000000, 2));
   EXPECT_TRUE(mtl_latency_stat_due(&stat, 5034000000, 2));
+}
+
+static bool SetRxOption(FfmpegRxOptionContext* ctx, const char* name, const char* value) {
+  for (size_t i = 0; i < ut_ffmpeg_rx_options_cnt; i++) {
+    if (strcmp(kRxOptions[i].name, name)) continue;
+    *reinterpret_cast<const char**>(reinterpret_cast<char*>(ctx) + kRxOptions[i].offset) =
+        value;
+    return true;
+  }
+  return false;
+}
+
+static FfmpegRxOptionContext TwoLoadedPortsInput() {
+  FfmpegRxOptionContext ctx = {};
+  ctx.devArgs.port[MTL_PORT_P] = const_cast<char*>("0000:01:00.0");
+  ctx.devArgs.sip[MTL_PORT_P] = const_cast<char*>("192.0.2.1");
+  ctx.devArgs.port[MTL_PORT_R] = const_cast<char*>("0000:02:00.0");
+  ctx.devArgs.sip[MTL_PORT_R] = const_cast<char*>("192.0.2.2");
+  ctx.portArgs.sip[MTL_SESSION_PORT_P] = const_cast<char*>("239.1.1.1");
+  ctx.portArgs.udp_port = 20000;
+  ctx.portArgs.payload_type = 112;
+  return ctx;
+}
+
+TEST_F(FfmpegMtlCommonTest, RxSessionPortOptionsTargetSessionPorts) {
+  struct {
+    const char* name;
+    int session_port;
+  } cases[] = {{"p_rx_port", MTL_SESSION_PORT_P}, {"r_rx_port", MTL_SESSION_PORT_R}};
+
+  for (const auto& test : cases) {
+    const AVOption* option = nullptr;
+    for (size_t i = 0; i < ut_ffmpeg_rx_options_cnt; i++) {
+      if (!strcmp(kRxOptions[i].name, test.name)) option = &kRxOptions[i];
+    }
+    ASSERT_NE(option, nullptr) << test.name;
+    EXPECT_EQ(option->offset,
+              static_cast<int>(offsetof(FfmpegRxOptionContext, portArgs.port) +
+                               test.session_port * sizeof(char*)))
+        << test.name;
+    EXPECT_EQ(option->type, AV_OPT_TYPE_STRING) << test.name;
+    EXPECT_EQ(option->default_val.str, nullptr) << test.name;
+    EXPECT_EQ(option->flags, kDecodingOptionFlag) << test.name;
+  }
+}
+
+TEST_F(FfmpegMtlCommonTest, InputsWithSameDeviceArgsSelectOwnPortOnOneInstance) {
+  FfmpegRxOptionContext inputs[2] = {TwoLoadedPortsInput(), TwoLoadedPortsInput()};
+  ASSERT_TRUE(SetRxOption(&inputs[0], "p_rx_port", "0000:02:00.0"));
+  ASSERT_TRUE(SetRxOption(&inputs[1], "p_rx_port", "0000:01:00.0"));
+  int idx = -1;
+
+  mtl_handle handle = ut_ffmpeg_get(&inputs[0].devArgs, &idx);
+  ASSERT_NE(handle, nullptr);
+  EXPECT_EQ(ut_ffmpeg_get(&inputs[1].devArgs, &idx), handle);
+  EXPECT_EQ(ut_ffmpeg_init_calls(), 1);
+  st_rx_port ports[2] = {};
+  for (int i : {0, 1}) {
+    ASSERT_EQ(ut_ffmpeg_parse_rx_port(&inputs[i].devArgs, &inputs[i].portArgs, &ports[i]),
+              0);
+    EXPECT_EQ(ports[i].num_port, 1);
+  }
+  EXPECT_STREQ(ports[0].port[MTL_SESSION_PORT_P], "0000:02:00.0");
+  EXPECT_STREQ(ports[1].port[MTL_SESSION_PORT_P], "0000:01:00.0");
+  EXPECT_EQ(ut_ffmpeg_put(handle), 0);
+  EXPECT_EQ(ut_ffmpeg_put(handle), 0);
+}
+
+TEST_F(FfmpegMtlCommonTest, RxSessionRejectsSessionPortNotLoaded) {
+  for (const char* name : {"p_rx_port", "r_rx_port"}) {
+    FfmpegRxOptionContext input = TwoLoadedPortsInput();
+    input.portArgs.sip[MTL_SESSION_PORT_R] = const_cast<char*>("239.1.1.2");
+    ASSERT_TRUE(SetRxOption(&input, "p_rx_port", "0000:01:00.0")) << name;
+    ASSERT_TRUE(SetRxOption(&input, "r_rx_port", "0000:02:00.0")) << name;
+    ASSERT_TRUE(SetRxOption(&input, name, "0000:09:00.0")) << name;
+    st_rx_port port = {};
+
+    EXPECT_EQ(ut_ffmpeg_parse_rx_port(&input.devArgs, &input.portArgs, &port),
+              AVERROR(EINVAL))
+        << name;
+  }
+}
+
+TEST_F(FfmpegMtlCommonTest, RxSessionRejectsSelectedPrimaryWithImplicitRedundantPort) {
+  FfmpegRxOptionContext input = TwoLoadedPortsInput();
+  input.portArgs.sip[MTL_SESSION_PORT_R] = const_cast<char*>("239.1.1.2");
+  ASSERT_TRUE(SetRxOption(&input, "p_rx_port", "0000:02:00.0"));
+  st_rx_port port = {};
+
+  EXPECT_EQ(ut_ffmpeg_parse_rx_port(&input.devArgs, &input.portArgs, &port),
+            AVERROR(EINVAL));
+}
+
+TEST_F(FfmpegMtlCommonTest, RxSessionRejectsRedundantPortWithoutRedundantIp) {
+  FfmpegRxOptionContext input = TwoLoadedPortsInput();
+  ASSERT_TRUE(SetRxOption(&input, "r_rx_port", "0000:02:00.0"));
+  st_rx_port port = {};
+
+  EXPECT_EQ(ut_ffmpeg_parse_rx_port(&input.devArgs, &input.portArgs, &port),
+            AVERROR(EINVAL));
+}
+
+TEST_F(FfmpegMtlCommonTest, RxSessionRejectsSamePortForPrimaryAndRedundant) {
+  FfmpegRxOptionContext input = TwoLoadedPortsInput();
+  input.portArgs.sip[MTL_SESSION_PORT_R] = const_cast<char*>("239.1.1.2");
+  ASSERT_TRUE(SetRxOption(&input, "r_rx_port", "0000:01:00.0"));
+  st_rx_port port = {};
+
+  EXPECT_EQ(ut_ffmpeg_parse_rx_port(&input.devArgs, &input.portArgs, &port),
+            AVERROR(EINVAL));
+}
+
+TEST_F(FfmpegMtlCommonTest, RxSessionReceivesOnBothSelectedPorts) {
+  FfmpegRxOptionContext input = TwoLoadedPortsInput();
+  input.portArgs.sip[MTL_SESSION_PORT_R] = const_cast<char*>("239.1.1.2");
+  ASSERT_TRUE(SetRxOption(&input, "p_rx_port", "0000:02:00.0"));
+  ASSERT_TRUE(SetRxOption(&input, "r_rx_port", "0000:01:00.0"));
+  st_rx_port port = {};
+
+  ASSERT_EQ(ut_ffmpeg_parse_rx_port(&input.devArgs, &input.portArgs, &port), 0);
+  ASSERT_EQ(port.num_port, 2);
+  EXPECT_STREQ(port.port[MTL_SESSION_PORT_P], "0000:02:00.0");
+  EXPECT_STREQ(port.port[MTL_SESSION_PORT_R], "0000:01:00.0");
 }

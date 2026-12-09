@@ -18,10 +18,15 @@ static int ut_ffmpeg_lifecycle_mutex_lock(pthread_mutex_t* mutex);
 #undef clock_gettime
 #undef pthread_mutex_lock
 
-/* The layout of the test's FfmpegOptionContext */
+/* The layouts of the test's FfmpegOptionContext and FfmpegRxOptionContext */
 struct FfmpegOptionContext {
   StDevArgs devArgs;
   StTxSessionPortArgs portArgs;
+};
+
+struct FfmpegRxOptionContext {
+  StDevArgs devArgs;
+  StRxSessionPortArgs portArgs;
 };
 
 /* As in the plugin, each table sees only its own direction flag */
@@ -30,8 +35,10 @@ struct FfmpegOptionContext {
 const AVOption ut_ffmpeg_tx_options[] = {MTL_TX_DEV_ARGS, MTL_TX_PORT_ARGS};
 const size_t ut_ffmpeg_tx_options_cnt = MTL_ARRAY_SIZE(ut_ffmpeg_tx_options);
 #undef ENC
+#undef OFFSET
+#define OFFSET(field) offsetof(struct FfmpegRxOptionContext, field)
 #define DEC UT_FFMPEG_DEC_FLAG
-const AVOption ut_ffmpeg_rx_options[] = {MTL_RX_DEV_ARGS};
+const AVOption ut_ffmpeg_rx_options[] = {MTL_RX_DEV_ARGS, MTL_RX_PORT_ARGS};
 const size_t ut_ffmpeg_rx_options_cnt = MTL_ARRAY_SIZE(ut_ffmpeg_rx_options);
 #undef DEC
 #undef OFFSET

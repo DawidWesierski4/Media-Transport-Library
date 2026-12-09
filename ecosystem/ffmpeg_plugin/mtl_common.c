@@ -364,10 +364,44 @@ static const char* mtl_next_dev_port(const struct StDevArgs* devArgs, int* index
   return NULL;
 }
 
+static bool mtl_dev_args_have_port(const struct StDevArgs* devArgs, const char* port) {
+  for (int i = 0; i < MTL_PORT_MAX; i++) {
+    if (devArgs->port[i] && !strcmp(devArgs->port[i], port)) return true;
+  }
+  return false;
+}
+
+/* dir is "tx" or "rx", as in the option names p_tx_port and r_rx_ip */
+static int mtl_check_session_ports(AVFormatContext* ctx, const struct StDevArgs* devArgs,
+                                   char* const ports[MTL_SESSION_PORT_MAX],
+                                   const char* r_ip, const char* dir) {
+  static const char* const port_options[MTL_SESSION_PORT_MAX] = {"p", "r"};
+
+  for (int i = 0; i < MTL_SESSION_PORT_MAX; i++) {
+    if (ports[i] && !mtl_dev_args_have_port(devArgs, ports[i])) {
+      err(ctx, "%s, %s_%s_port %s is not a loaded device port\n", __func__,
+          port_options[i], dir, ports[i]);
+      return AVERROR(EINVAL);
+    }
+  }
+  if (ports[MTL_SESSION_PORT_P] && r_ip && !ports[MTL_SESSION_PORT_R]) {
+    err(ctx, "%s, p_%s_port with r_%s_ip needs r_%s_port\n", __func__, dir, dir, dir);
+    return AVERROR(EINVAL);
+  }
+  if (ports[MTL_SESSION_PORT_R] && !r_ip) {
+    err(ctx, "%s, r_%s_port needs r_%s_ip\n", __func__, dir, dir);
+    return AVERROR(EINVAL);
+  }
+  return 0;
+}
+
 int mtl_parse_rx_port(AVFormatContext* ctx, const struct StDevArgs* devArgs,
                       const StRxSessionPortArgs* args, struct st_rx_port* port) {
   int dev_port_idx = 0;
+  int ret = mtl_check_session_ports(ctx, devArgs, args->port,
+                                    args->sip[MTL_SESSION_PORT_R], "rx");
 
+  if (ret < 0) return ret;
   for (int i = 0; i < MTL_SESSION_PORT_MAX; i++) {
     const char* dev_port = mtl_next_dev_port(devArgs, &dev_port_idx);
     const char* port_name = args->port[i] ? args->port[i] : dev_port;
@@ -398,39 +432,23 @@ int mtl_parse_rx_port(AVFormatContext* ctx, const struct StDevArgs* devArgs,
     port->payload_type = args->payload_type;
     port->num_port++;
   }
+  if ((port->num_port > 1) &&
+      !strcmp(port->port[MTL_SESSION_PORT_P], port->port[MTL_SESSION_PORT_R])) {
+    err(ctx, "%s, p and r session port are both %s\n", __func__,
+        port->port[MTL_SESSION_PORT_P]);
+    return AVERROR(EINVAL);
+  }
 
   return 0;
 }
 
-static bool mtl_dev_args_have_port(const struct StDevArgs* devArgs, const char* port) {
-  for (int i = 0; i < MTL_PORT_MAX; i++) {
-    if (devArgs->port[i] && !strcmp(devArgs->port[i], port)) return true;
-  }
-  return false;
-}
-
 int mtl_parse_tx_port(AVFormatContext* ctx, const struct StDevArgs* devArgs,
                       const StTxSessionPortArgs* args, struct st_tx_port* port) {
-  static const char* const port_options[MTL_SESSION_PORT_MAX] = {"p_tx_port",
-                                                                 "r_tx_port"};
   int dev_port_idx = 0;
+  int ret = mtl_check_session_ports(ctx, devArgs, args->port,
+                                    args->dip[MTL_SESSION_PORT_R], "tx");
 
-  for (int i = 0; i < MTL_SESSION_PORT_MAX; i++) {
-    if (args->port[i] && !mtl_dev_args_have_port(devArgs, args->port[i])) {
-      err(ctx, "%s, %s %s is not a p_port, r_port or p2_port..p7_port\n", __func__,
-          port_options[i], args->port[i]);
-      return AVERROR(EINVAL);
-    }
-  }
-  if (args->port[MTL_SESSION_PORT_P] && args->dip[MTL_SESSION_PORT_R] &&
-      !args->port[MTL_SESSION_PORT_R]) {
-    err(ctx, "%s, p_tx_port with r_tx_ip needs r_tx_port\n", __func__);
-    return AVERROR(EINVAL);
-  }
-  if (args->port[MTL_SESSION_PORT_R] && !args->dip[MTL_SESSION_PORT_R]) {
-    err(ctx, "%s, r_tx_port needs r_tx_ip\n", __func__);
-    return AVERROR(EINVAL);
-  }
+  if (ret < 0) return ret;
 
   for (int i = 0; i < MTL_SESSION_PORT_MAX; i++) {
     const char* dev_port = mtl_next_dev_port(devArgs, &dev_port_idx);

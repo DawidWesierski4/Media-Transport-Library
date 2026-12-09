@@ -211,6 +211,16 @@ sets `-r_tx_ip`, or an input sets `-r_rx_ip`. When an output sets `-p_tx_port`
 and `-r_tx_ip`, it must also set `-r_tx_port`. `-r_tx_port` needs `-r_tx_ip`,
 and it must be a different port than the primary port of the output.
 
+An input selects its NIC in the same way with `-p_rx_port` and `-r_rx_port`,
+with the same rules and `-r_rx_ip`. An input has no `-p2_port`: load the second
+NIC with `-r_port`. Without `-r_rx_ip`, it is not a redundant port.
+
+Example with two inputs, one on each NIC:
+
+```bash
+ffmpeg -p_port 0000:af:01.1 -p_sip 192.168.96.2 -r_port 0000:af:01.2 -r_sip 192.168.97.2 -p_rx_port 0000:af:01.1 -p_rx_ip 239.168.85.20 -udp_port 20000 -payload_type 96 -fps 59.94 -pix_fmt yuv422p10le -video_size 1920x1080 -f mtl_st20p -i "1" -p_port 0000:af:01.1 -p_sip 192.168.96.2 -r_port 0000:af:01.2 -r_sip 192.168.97.2 -p_rx_port 0000:af:01.2 -p_rx_ip 239.168.85.21 -udp_port 20000 -payload_type 96 -fps 59.94 -pix_fmt yuv422p10le -video_size 1920x1080 -f mtl_st20p -i "2" -map 0:0 -f rawvideo /dev/null -y -map 1:0 -f rawvideo /dev/null -y
+```
+
 Example with two outputs, one on each NIC:
 
 ```bash

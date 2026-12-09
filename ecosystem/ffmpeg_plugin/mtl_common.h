@@ -207,6 +207,18 @@
    AV_OPT_TYPE_STRING, {.str = NULL}, .flags = DEC},                                \
       {"r_rx_ip",          "r rx ip",     OFFSET(portArgs.sip[MTL_SESSION_PORT_R]), \
        AV_OPT_TYPE_STRING, {.str = NULL}, .flags = DEC},                            \
+      {"p_rx_port",                                                                 \
+       "device (BDF) of the session p port, one of the loaded ports",               \
+       OFFSET(portArgs.port[MTL_SESSION_PORT_P]),                                   \
+       AV_OPT_TYPE_STRING,                                                          \
+       {.str = NULL},                                                               \
+       .flags = DEC},                                                               \
+      {"r_rx_port",                                                                 \
+       "device (BDF) of the session r port, one of the loaded ports",               \
+       OFFSET(portArgs.port[MTL_SESSION_PORT_R]),                                   \
+       AV_OPT_TYPE_STRING,                                                          \
+       {.str = NULL},                                                               \
+       .flags = DEC},                                                               \
       {"udp_port",                                                                  \
        "UDP port",                                                                  \
        OFFSET(portArgs.udp_port),                                                   \
