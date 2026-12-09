@@ -141,6 +141,17 @@ the DMA devices on `vfio-pci` on the NUMA node of the port (see
 [DMA setup](../../doc/features/dma.md)). Give the same DMA option to each input of one
 process.
 
+Give `-latency_stat 1` to an st20p input to log its latency each stat period
+(`-stat_period`, 10 seconds by default), in one line for each input:
+
+```text
+mtl_st20p_rx(3), latency frames 300 first_pkt avg 712 min 650 max 980 us, app avg 34150 min 33800 max 36200 us
+```
+
+`first_pkt` is the time from the epoch of the frame (its RTP timestamp) to its
+first packet. `app` is the time from the epoch to the read of the frame in
+FFmpeg, on the PTP time of MTL. The RTP timestamp has steps of 11.1 us (90 kHz).
+
 ### 2.2. St20p output
 
 Reading from a yuv stream from a local file and sending a ST 2110-20 10-bit YUV422 stream on 239.168.85.20:20000 with payload_type 96:
@@ -158,6 +169,8 @@ Give the same values to each input and output of one process:
 1. `-rxtx_simd_512 1`: DPDK uses 512-bit SIMD for the NIC bursts.
 1. `-nb_tx_desc N`, `-nb_rx_desc N`: the descriptors of each NIC queue. 0 uses
    the MTL default.
+1. `-stat_period N`: MTL writes its stat dump each N seconds. 0 uses the MTL
+   default, 10 seconds.
 
 The st20p output also has `-tx_copy_once 1`: it copies a frame into each frame
 buffer once, and after that it sends the same buffers again. Use it only for a

@@ -12,7 +12,9 @@
 
 #include "mtl_common_harness.h"
 #define MTL_FFMPEG_UNIT_TEST
+extern "C" {
 #include "../mtl_common.h"
+}
 
 static timespec g_clock_time;
 static clockid_t g_clock_id;
@@ -1206,6 +1208,8 @@ static const DevTuningOption kDevTuningOptions[] = {
      UINT16_MAX},
     {"nb_rx_desc", offsetof(FfmpegOptionContext, devArgs.nb_rx_desc), AV_OPT_TYPE_INT,
      UINT16_MAX},
+    {"stat_period", offsetof(FfmpegOptionContext, devArgs.stat_period), AV_OPT_TYPE_INT,
+     UINT16_MAX},
 };
 
 TEST_F(FfmpegMtlCommonTest, TuningOptionsTargetBothDeviceDirections) {
@@ -1248,6 +1252,7 @@ TEST_F(FfmpegMtlCommonTest, TuningOptionsGoToTheInitParams) {
   args.rxtx_simd_512 = 1;
   args.nb_tx_desc = 1024;
   args.nb_rx_desc = 4096;
+  args.stat_period = 2;
   int idx = -1;
   mtl_handle handle = ut_ffmpeg_get(&args, &idx);
   ASSERT_NE(handle, nullptr);
@@ -1256,6 +1261,7 @@ TEST_F(FfmpegMtlCommonTest, TuningOptionsGoToTheInitParams) {
   EXPECT_TRUE(params->flags & MTL_FLAG_RXTX_SIMD_512);
   EXPECT_EQ(params->nb_tx_desc, 1024);
   EXPECT_EQ(params->nb_rx_desc, 4096);
+  EXPECT_EQ(params->dump_period_s, 2);
   ASSERT_EQ(ut_ffmpeg_put(handle), 0);
 }
 
@@ -1270,6 +1276,7 @@ TEST_F(FfmpegMtlCommonTest, NoTuningOptionsLeaveTheLibDefaults) {
   EXPECT_EQ(params->data_quota_mbs_per_sch, 0u);
   EXPECT_EQ(params->nb_tx_desc, 0);
   EXPECT_EQ(params->nb_rx_desc, 0);
+  EXPECT_EQ(params->dump_period_s, 0);
   ASSERT_EQ(ut_ffmpeg_put(handle), 0);
 }
 
@@ -1280,6 +1287,7 @@ TEST_F(FfmpegMtlCommonTest, SharedHandleRejectsDifferentTuning) {
       [](StDevArgs* a) { a->rxtx_simd_512 = 0; },
       [](StDevArgs* a) { a->nb_tx_desc = 2048; },
       [](StDevArgs* a) { a->nb_rx_desc = 2048; },
+      [](StDevArgs* a) { a->stat_period = 5; },
   };
   StDevArgs first = {};
   first.sch_session_quota = 60;
@@ -1287,6 +1295,7 @@ TEST_F(FfmpegMtlCommonTest, SharedHandleRejectsDifferentTuning) {
   first.rxtx_simd_512 = 1;
   first.nb_tx_desc = 1024;
   first.nb_rx_desc = 4096;
+  first.stat_period = 2;
   int idx = -1;
   mtl_handle handle = ut_ffmpeg_get(&first, &idx);
   ASSERT_NE(handle, nullptr);
@@ -1301,4 +1310,93 @@ TEST_F(FfmpegMtlCommonTest, SharedHandleRejectsDifferentTuning) {
   EXPECT_EQ(ut_ffmpeg_put(handle), 0);
   EXPECT_EQ(ut_ffmpeg_put(handle), 0);
   EXPECT_EQ(ut_ffmpeg_uninit_calls(), 1);
+}
+
+static st_frame LatencyFrame(enum st10_timestamp_fmt tfmt, uint64_t timestamp,
+                             uint64_t receive_timestamp) {
+  st_frame frame = {};
+  frame.tfmt = tfmt;
+  frame.timestamp = timestamp;
+  frame.receive_timestamp = receive_timestamp;
+  return frame;
+}
+
+static std::string FormatLatency(const MtlLatencyStat& stat) {
+  char line[256];
+  mtl_latency_stat_format(&stat, line, sizeof(line));
+  return line;
+}
+
+TEST_F(FfmpegMtlCommonTest, LatencyStatTakesATaiTimestampAsTheEpoch) {
+  MtlLatencyStat stat = {};
+  st_frame frame = LatencyFrame(ST10_TIMESTAMP_FMT_TAI, 1000000000, 1000700000);
+  mtl_latency_stat_add(&stat, &frame, 1034000000);
+
+  EXPECT_EQ(FormatLatency(stat),
+            "latency frames 1 first_pkt avg 700 min 700 max 700 us, "
+            "app avg 34000 min 34000 max 34000 us");
+  EXPECT_EQ(ut_ffmpeg_media_clk_to_tai_calls(), 0);
+}
+
+TEST_F(FfmpegMtlCommonTest, LatencyStatUnwrapsTheMediaClockAtTheReadTime) {
+  ut_ffmpeg_set_media_clk_tai(5000000000);
+  MtlLatencyStat stat = {};
+  st_frame frame = LatencyFrame(ST10_TIMESTAMP_FMT_MEDIA_CLK, 12345, 5000650000);
+  mtl_latency_stat_add(&stat, &frame, 5033800000);
+
+  EXPECT_EQ(ut_ffmpeg_media_clk_to_tai_calls(), 1);
+  EXPECT_EQ(ut_ffmpeg_media_clk_anchor(), 5033800000u);
+  EXPECT_EQ(ut_ffmpeg_media_clk_ts(), 12345u);
+  EXPECT_EQ(ut_ffmpeg_media_clk_rate(),
+            static_cast<uint32_t>(ST10_VIDEO_SAMPLING_RATE_90K));
+  EXPECT_EQ(FormatLatency(stat),
+            "latency frames 1 first_pkt avg 650 min 650 max 650 us, "
+            "app avg 33800 min 33800 max 33800 us");
+}
+
+TEST_F(FfmpegMtlCommonTest, LatencyStatSkipsAFrameWithoutTimestamps) {
+  MtlLatencyStat stat = {};
+  st_frame no_epoch = LatencyFrame(ST10_TIMESTAMP_FMT_TAI, 0, 1000700000);
+  st_frame no_first_pkt = LatencyFrame(ST10_TIMESTAMP_FMT_TAI, 1000000000, 0);
+  mtl_latency_stat_add(&stat, &no_epoch, 1034000000);
+  mtl_latency_stat_add(&stat, &no_first_pkt, 1034000000);
+
+  EXPECT_EQ(stat.frames, 0u);
+}
+
+TEST_F(FfmpegMtlCommonTest, LatencyStatGivesAvgMinMaxInMicroseconds) {
+  MtlLatencyStat stat = {};
+  const uint64_t epoch = 2000000000;
+  st_frame fast = LatencyFrame(ST10_TIMESTAMP_FMT_TAI, epoch, epoch + 650000);
+  st_frame slow = LatencyFrame(ST10_TIMESTAMP_FMT_TAI, epoch, epoch + 980000);
+  st_frame mid = LatencyFrame(ST10_TIMESTAMP_FMT_TAI, epoch, epoch + 712000);
+  mtl_latency_stat_add(&stat, &fast, epoch + 33800000);
+  mtl_latency_stat_add(&stat, &slow, epoch + 36200000);
+  mtl_latency_stat_add(&stat, &mid, epoch + 34000000);
+
+  EXPECT_EQ(FormatLatency(stat),
+            "latency frames 3 first_pkt avg 780 min 650 max 980 us, "
+            "app avg 34666 min 33800 max 36200 us");
+}
+
+TEST_F(FfmpegMtlCommonTest, LatencyStatIsDueEachStatPeriod) {
+  MtlLatencyStat stat = {};
+  st_frame frame = LatencyFrame(ST10_TIMESTAMP_FMT_TAI, 1000000000, 1000700000);
+  mtl_latency_stat_add(&stat, &frame, 1034000000);
+
+  EXPECT_FALSE(mtl_latency_stat_due(&stat, 1034000000 + 1999999999ull, 2));
+  EXPECT_TRUE(mtl_latency_stat_due(&stat, 1034000000 + 2000000000ull, 2));
+  EXPECT_FALSE(mtl_latency_stat_due(&stat, 1034000000 + 9999999999ull, 0));
+  EXPECT_TRUE(mtl_latency_stat_due(&stat, 1034000000 + 10000000000ull, 0));
+}
+
+TEST_F(FfmpegMtlCommonTest, LatencyStatResetStartsANewPeriod) {
+  MtlLatencyStat stat = {};
+  st_frame frame = LatencyFrame(ST10_TIMESTAMP_FMT_TAI, 1000000000, 1000700000);
+  mtl_latency_stat_add(&stat, &frame, 1034000000);
+  mtl_latency_stat_reset(&stat, 3034000000);
+
+  EXPECT_EQ(stat.frames, 0u);
+  EXPECT_FALSE(mtl_latency_stat_due(&stat, 4034000000, 2));
+  EXPECT_TRUE(mtl_latency_stat_due(&stat, 5034000000, 2));
 }

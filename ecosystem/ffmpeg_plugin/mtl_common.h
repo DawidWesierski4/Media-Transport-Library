@@ -22,6 +22,7 @@
 #else
 #include <arpa/inet.h>
 #endif
+#include <inttypes.h>
 #include <mtl/st30_api.h>
 #include <mtl/st_pipeline_api.h>
 
@@ -131,6 +132,14 @@
       {"nb_rx_desc",                                                                       \
        "descriptors of each NIC rx queue, 0 for the lib default",                          \
        OFFSET(devArgs.nb_rx_desc),                                                         \
+       AV_OPT_TYPE_INT,                                                                    \
+       {.i64 = 0},                                                                         \
+       0,                                                                                  \
+       UINT16_MAX,                                                                         \
+       DEC},                                                                               \
+      {"stat_period",                                                                      \
+       "seconds between two stat dumps, 0 for the lib default",                            \
+       OFFSET(devArgs.stat_period),                                                        \
        AV_OPT_TYPE_INT,                                                                    \
        {.i64 = 0},                                                                         \
        0,                                                                                  \
@@ -466,6 +475,14 @@
        0,                                                                                  \
        UINT16_MAX,                                                                         \
        ENC},                                                                               \
+      {"stat_period",                                                                      \
+       "seconds between two stat dumps, 0 for the lib default",                            \
+       OFFSET(devArgs.stat_period),                                                        \
+       AV_OPT_TYPE_INT,                                                                    \
+       {.i64 = 0},                                                                         \
+       0,                                                                                  \
+       UINT16_MAX,                                                                         \
+       ENC},                                                                               \
       {"ptp_pi",                                                                           \
        "use PI controller for built-in PTP (PF only)",                                     \
        OFFSET(devArgs.ptp_pi),                                                             \
@@ -528,6 +545,7 @@ typedef struct StDevArgs {
   int rxtx_simd_512;
   int nb_tx_desc;
   int nb_rx_desc;
+  int stat_period;
 } StDevArgs;
 
 typedef struct StTxSessionPortArgs {
@@ -550,7 +568,25 @@ typedef struct StFpsDecs {
   unsigned int max;
 } StFpsDecs;
 
+typedef struct MtlLatencyStat {
+  uint64_t period_start_ns;
+  uint64_t frames;
+  int64_t first_pkt_sum_ns;
+  int64_t first_pkt_min_ns;
+  int64_t first_pkt_max_ns;
+  int64_t app_sum_ns;
+  int64_t app_min_ns;
+  int64_t app_max_ns;
+} MtlLatencyStat;
+
 enum st_fps framerate_to_st_fps(AVRational framerate);
+
+void mtl_latency_stat_add(MtlLatencyStat* stat, const struct st_frame* frame,
+                          uint64_t now_ns);
+/* period_s 0 means the MTL default stat period */
+bool mtl_latency_stat_due(const MtlLatencyStat* stat, uint64_t now_ns, int period_s);
+void mtl_latency_stat_reset(MtlLatencyStat* stat, uint64_t now_ns);
+int mtl_latency_stat_format(const MtlLatencyStat* stat, char* buf, size_t size);
 
 mtl_handle mtl_dev_get(AVFormatContext* ctx, const struct StDevArgs* args, int* idx);
 int mtl_instance_put(AVFormatContext* ctx, mtl_handle handle);

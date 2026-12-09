@@ -42,6 +42,8 @@ typedef struct MtlSt20pDemuxerContext {
   st20p_rx_handle rx_handle;
 
   int64_t frame_counter;
+  int latency_stat;
+  MtlLatencyStat latency;
 
 #ifdef MTL_GPU_DIRECT_ENABLED
   bool gpu_direct_enabled;
@@ -252,6 +254,18 @@ static int mtl_st20p_read_header(AVFormatContext* ctx) {
   return 0;
 }
 
+static void mtl_st20p_latency_stat(AVFormatContext* ctx, MtlSt20pDemuxerContext* s,
+                                   const struct st_frame* frame) {
+  uint64_t now_ns = mtl_ptp_read_time(s->dev_handle);
+  char line[160];
+
+  mtl_latency_stat_add(&s->latency, frame, now_ns);
+  if (!mtl_latency_stat_due(&s->latency, now_ns, s->devArgs.stat_period)) return;
+  mtl_latency_stat_format(&s->latency, line, sizeof(line));
+  info(ctx, "mtl_st20p_rx(%d), %s\n", s->idx, line);
+  mtl_latency_stat_reset(&s->latency, now_ns);
+}
+
 static int mtl_st20p_read_packet(AVFormatContext* ctx, AVPacket* pkt) {
   MtlSt20pDemuxerContext* s = ctx->priv_data;
   int ret = 0;
@@ -277,6 +291,7 @@ static int mtl_st20p_read_packet(AVFormatContext* ctx, AVPacket* pkt) {
     return AVERROR(EIO);
   }
   dbg(ctx, "%s(%d), st20p_rx_get_frame: %p\n", __func__, s->idx, frame);
+  if (s->latency_stat) mtl_st20p_latency_stat(ctx, s, frame);
   if (frame->data_size != ctx->packet_size) {
     err(ctx, "%s(%d), unexpected frame size received: %" PRId64 " (%u expected)\n",
         __func__, s->idx, frame->data_size, ctx->packet_size);
@@ -364,6 +379,14 @@ static const AVOption mtl_st20p_rx_options[] = {
      {.i64 = 3},
      3,
      8,
+     DEC},
+    {"latency_stat",
+     "log the epoch to first packet and the epoch to read latency each stat period",
+     OFFSET(latency_stat),
+     AV_OPT_TYPE_BOOL,
+     {.i64 = 0},
+     0,
+     1,
      DEC},
 #ifdef MTL_GPU_DIRECT_ENABLED
     {"gpu_direct",

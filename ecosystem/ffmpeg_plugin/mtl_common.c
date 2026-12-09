@@ -148,6 +148,7 @@ static int mtl_dev_build_params(AVFormatContext* ctx, const struct StDevArgs* ar
         args->sch_session_quota * st20_1080p59_yuv422_10bit_bandwidth_mps();
   p->nb_tx_desc = args->nb_tx_desc;
   p->nb_rx_desc = args->nb_rx_desc;
+  p->dump_period_s = args->stat_period;
 
   if (args->dma_dev) {
     char devs[128] = {0};
@@ -185,6 +186,60 @@ static int mtl_dev_build_params(AVFormatContext* ctx, const struct StDevArgs* ar
   }
 
   return 0;
+}
+
+#define MTL_FFMPEG_STAT_PERIOD_S_DEFAULT (10)
+
+static void mtl_latency_sample(int64_t ns, uint64_t frames, int64_t* sum, int64_t* min,
+                               int64_t* max) {
+  *sum += ns;
+  if (!frames || ns < *min) *min = ns;
+  if (!frames || ns > *max) *max = ns;
+}
+
+void mtl_latency_stat_add(MtlLatencyStat* stat, const struct st_frame* frame,
+                          uint64_t now_ns) {
+  uint64_t epoch_ns;
+
+  if (!stat->period_start_ns) stat->period_start_ns = now_ns;
+  if (!frame->timestamp || !frame->receive_timestamp) return;
+
+  if (frame->tfmt == ST10_TIMESTAMP_FMT_TAI)
+    epoch_ns = frame->timestamp;
+  else
+    epoch_ns = st10_media_clk_to_tai(now_ns, (uint32_t)frame->timestamp,
+                                     ST10_VIDEO_SAMPLING_RATE_90K);
+
+  mtl_latency_sample((int64_t)(frame->receive_timestamp - epoch_ns), stat->frames,
+                     &stat->first_pkt_sum_ns, &stat->first_pkt_min_ns,
+                     &stat->first_pkt_max_ns);
+  mtl_latency_sample((int64_t)(now_ns - epoch_ns), stat->frames, &stat->app_sum_ns,
+                     &stat->app_min_ns, &stat->app_max_ns);
+  stat->frames++;
+}
+
+bool mtl_latency_stat_due(const MtlLatencyStat* stat, uint64_t now_ns, int period_s) {
+  uint64_t period_ns =
+      (uint64_t)(period_s ? period_s : MTL_FFMPEG_STAT_PERIOD_S_DEFAULT) * NS_PER_S;
+
+  return now_ns - stat->period_start_ns >= period_ns;
+}
+
+void mtl_latency_stat_reset(MtlLatencyStat* stat, uint64_t now_ns) {
+  memset(stat, 0, sizeof(*stat));
+  stat->period_start_ns = now_ns;
+}
+
+int mtl_latency_stat_format(const MtlLatencyStat* stat, char* buf, size_t size) {
+  int64_t frames = stat->frames ? (int64_t)stat->frames : 1;
+
+  return snprintf(
+      buf, size,
+      "latency frames %" PRIu64 " first_pkt avg %" PRId64 " min %" PRId64 " max %" PRId64
+      " us, app avg %" PRId64 " min %" PRId64 " max %" PRId64 " us",
+      stat->frames, stat->first_pkt_sum_ns / frames / 1000, stat->first_pkt_min_ns / 1000,
+      stat->first_pkt_max_ns / 1000, stat->app_sum_ns / frames / 1000,
+      stat->app_min_ns / 1000, stat->app_max_ns / 1000);
 }
 
 static bool mtl_dev_ports_loaded(const struct mtl_init_params* requested,

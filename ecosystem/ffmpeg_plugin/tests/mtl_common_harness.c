@@ -45,6 +45,11 @@ static pthread_mutex_t ut_init_mutex = PTHREAD_MUTEX_INITIALIZER;
 static pthread_cond_t ut_init_cond;
 static bool ut_block_init;
 static bool ut_release_init;
+static uint64_t ut_media_clk_tai;
+static int ut_media_clk_calls;
+static uint64_t ut_media_clk_anchor;
+static uint32_t ut_media_clk_ts;
+static uint32_t ut_media_clk_rate;
 
 /* Once, before any harness thread: re-initializing a live condvar is undefined.
  * The timed waits below take their deadline from CLOCK_MONOTONIC. */
@@ -99,6 +104,15 @@ enum st_fps st_frame_rate_to_st_fps(double framerate) {
   return ST_FPS_P59_94;
 }
 
+uint64_t st10_media_clk_to_tai(uint64_t anchor_tai_ns, uint32_t media_ts,
+                               uint32_t sampling_rate) {
+  ut_media_clk_calls++;
+  ut_media_clk_anchor = anchor_tai_ns;
+  ut_media_clk_ts = media_ts;
+  ut_media_clk_rate = sampling_rate;
+  return ut_media_clk_tai;
+}
+
 int st20_get_bandwidth_bps(int width, int height, enum st20_fmt fmt, enum st_fps fps,
                            bool interlaced, uint64_t* bps) {
   if ((width != 1920) || (height != 1080) || (fmt != ST20_FMT_YUV_422_10BIT) ||
@@ -116,6 +130,11 @@ void ut_ffmpeg_reset(void) {
   memset(&ut_init_params, 0, sizeof(ut_init_params));
   ut_init_calls = 0;
   ut_uninit_calls = 0;
+  ut_media_clk_tai = 0;
+  ut_media_clk_calls = 0;
+  ut_media_clk_anchor = 0;
+  ut_media_clk_ts = 0;
+  ut_media_clk_rate = 0;
   ut_lifecycle_lock_calls = 0;
   ut_block_init = false;
   ut_release_init = false;
@@ -211,4 +230,23 @@ int ut_ffmpeg_uninit_calls(void) {
   calls = ut_uninit_calls;
   pthread_mutex_unlock(&ut_init_mutex);
   return calls;
+}
+void ut_ffmpeg_set_media_clk_tai(uint64_t tai_ns) {
+  ut_media_clk_tai = tai_ns;
+}
+
+int ut_ffmpeg_media_clk_to_tai_calls(void) {
+  return ut_media_clk_calls;
+}
+
+uint64_t ut_ffmpeg_media_clk_anchor(void) {
+  return ut_media_clk_anchor;
+}
+
+uint32_t ut_ffmpeg_media_clk_ts(void) {
+  return ut_media_clk_ts;
+}
+
+uint32_t ut_ffmpeg_media_clk_rate(void) {
+  return ut_media_clk_rate;
 }
