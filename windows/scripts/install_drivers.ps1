@@ -4,7 +4,7 @@
 Build and install the NetUIO and virt2phys drivers that DPDK needs on Windows.
 
 .DESCRIPTION
-install_drivers.ps1 status|apply|undo [-Ewdk <folder or ISO>] [-HardwareIds <IDs>]
+install_drivers.ps1 status|apply|undo [-Ewdk <folder or ISO>] [-HardwareIds <IDs>] [-Ivshmem]
 
 DPDK on Windows needs two kernel drivers of dpdk-kmods: virt2phys gives the
 physical address of a large page, and NetUIO gives a NIC to DPDK. Nobody signs
@@ -40,6 +40,11 @@ example 'PCI\VEN_8086&DEV_1592' (E810-C for QSFP) or 'PCI\VEN_8086&DEV_12D2'
 (E830-CC for QSFP). NetUIO takes each device with that ID: never give the ID
 of the NIC that Windows uses for its own network.
 
+-Ivshmem: also give NetUIO the QEMU ivshmem-plain device of this VM
+(PCI\VEN_1AF4&DEV_1110), whose shared memory MTL reads with MTL_FLAG_PTP_SHM.
+NetUIO then takes each such device of the VM, so do not give it when another
+program uses ivshmem. apply keeps the choice of the last apply; undo removes it.
+
 -Source: the windows folder of dpdk-kmods. The default is the copy of the MTL
 installer (..\drivers\dpdk-kmods\windows).
 
@@ -57,7 +62,8 @@ param(
     [string[]]$HardwareIds = @(),
     [string]$Source = '',
     [string]$WorkDir = (Join-Path $env:ProgramData 'MTL\drivers'),
-    [switch]$Rebuild
+    [switch]$Rebuild,
+    [switch]$Ivshmem
 )
 
 $ErrorActionPreference = 'Stop'
@@ -85,6 +91,7 @@ $DsaIds = [ordered]@{
     '0B25' = '(Sapphire Rapids, Granite Rapids)'; '11FB' = '(Granite Rapids-D)'; '1212' = '(Diamond Rapids)'
 }
 $DsaHwids = @($DsaIds.Keys | ForEach-Object { "PCI\VEN_8086&DEV_$_" })
+$IvshmemHwid = 'PCI\VEN_1AF4&DEV_1110'
 # Change it when the build steps change: apply then builds again.
 $BuildId = 'netuio-e830-e835-dsa-1'
 $script:Failed = $false
@@ -218,6 +225,10 @@ function Item-Build([string]$act, $state) {
                 $lines.Insert($lines.IndexOf('[Standard.NT$ARCH$]') + 1, "%Intel.F$id.Description%=netuio_Device, PCI\VEN_8086&DEV_$id")
                 $lines.Insert($lines.IndexOf('[Strings]') + 1, "Intel.F$id.Description = `"Intel(R) $($infIds[$id])`"")
             }
+            if ($Ivshmem -and -not ($lines -match 'VEN_1AF4&DEV_1110').Count) {
+                $lines.Insert($lines.IndexOf('[Standard.NT$ARCH$]') + 1, "%Ivshmem.Description%=netuio_Device, $IvshmemHwid")
+                $lines.Insert($lines.IndexOf('[Strings]') + 1, 'Ivshmem.Description = "QEMU ivshmem-plain (MTL PTP time of the host)"')
+            }
             $lines | Set-Content $inf -Encoding ASCII
             $log = Join-Path $WorkDir 'build.log'
             $bat = Join-Path $WorkDir 'build.cmd'
@@ -324,7 +335,7 @@ function Format-NetuioDevices($devs) {
 }
 
 function Item-Netuio([string]$act, $state) {
-    $ids = @(@($HardwareIds) + $DsaHwids | Sort-Object -Unique)
+    $ids = @(@($HardwareIds) + $DsaHwids + @(if ($Ivshmem) { $IvshmemHwid }) | Sort-Object -Unique)
     $devs = @(Get-ServiceDevices 'netuio')
     $want = @($ids | ForEach-Object { Get-HwidDevices $_ })
     $missing = @($want | Where-Object { $devs.Id -notcontains $_.InstanceId })
@@ -338,6 +349,7 @@ function Item-Netuio([string]$act, $state) {
             if (-not (Test-Built)) { return Result 'netuio' 'error' 'no drivers: the build item failed' }
             $inf = Join-Path $WorkDir 'netuio\netuio.inf'
             $state | Add-Member -NotePropertyName hardwareIds -NotePropertyValue @($HardwareIds) -Force
+            $state | Add-Member -NotePropertyName ivshmem -NotePropertyValue ([bool]$Ivshmem) -Force
             # Put the driver in the store, so a device that comes later gets it.
             $r = Invoke-Native pnputil.exe @('/add-driver', $inf)
             # 3010: added, a restart is necessary.
@@ -381,6 +393,8 @@ $state = Get-State
 if (-not $HardwareIds.Count) {
     $HardwareIds = if ($state.PSObject.Properties['hardwareIds']) { @($state.hardwareIds) } else { @('PCI\VEN_8086&DEV_1889') }
 }
+if (-not $Ivshmem -and $state.PSObject.Properties['ivshmem']) { $Ivshmem = [bool]$state.ivshmem }
+if ($Ivshmem) { $BuildId += '-ivshmem' }
 $order = @('build', 'trust', 'virt2phys', 'netuio')
 $map = @{ build = 'Item-Build'; trust = 'Item-Trust'; virt2phys = 'Item-Virt2phys'; netuio = 'Item-Netuio' }
 if ($Action -eq 'undo') { [array]::Reverse($order) }
