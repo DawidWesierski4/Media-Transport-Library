@@ -6,7 +6,11 @@ The Media Transport Library features DMA support to enhance RX video session den
 
 ## 2. DMA driver bind to PMD(vfio-pci) mode
 
-> On Windows, install the NetUIO driver for the DMA devices too. See [Install MTL](../platforms/run_WIN.md#1-install-mtl).
+> On Windows, `install_drivers.ps1 apply` gives NetUIO to each Intel DSA
+> device (PCI IDs 0B25, 11FB and 1212). **MTL status** shows each DSA device on
+> NetUIO, with its PCI address. Give this address with `--dma_dev`:
+> `--dma_auto` is for Linux only. For a CBDMA device, give its ID to
+> `-HardwareIds`. See [Install MTL](../platforms/run_WIN.md#1-install-mtl).
 
 ### 2.1. Locate the available DMA port
 

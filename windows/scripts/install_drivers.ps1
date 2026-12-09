@@ -20,9 +20,10 @@ The items, in order:
              TrustedPublisher stores of the machine, so the driver install
              shows no prompt.
   virt2phys  Make the virt2phys device (Root\virt2phys).
-  netuio     Give NetUIO to each device of -HardwareIds. A device that is
-             not there yet (a VF that you make later) gets NetUIO when it
-             comes.
+  netuio     Give NetUIO to each device of -HardwareIds, and to each Intel
+             DSA (Data Streaming Accelerator) device that DPDK drives. A
+             device that is not there yet (a VF that you make later) gets
+             NetUIO when it comes.
 
 The drivers load only with test signing on and Secure Boot off, after a
 restart (windows_setup.ps1 apply -Items testsign). undo removes the driver
@@ -79,8 +80,13 @@ $AddedIds = [ordered]@{
     '1261' = 'E835-C for backplane'; '1262' = 'E835-C for QSFP'; '1263' = 'E835-C for SFP'
     '1265' = 'E835-L for backplane'; '1266' = 'E835-L for QSFP'; '1267' = 'E835-L for SFP'
 }
+# The DSA devices that DPDK drives (drivers/dma/idxd/idxd_pci.c of DPDK).
+$DsaIds = [ordered]@{
+    '0B25' = '(Sapphire Rapids, Granite Rapids)'; '11FB' = '(Granite Rapids-D)'; '1212' = '(Diamond Rapids)'
+}
+$DsaHwids = @($DsaIds.Keys | ForEach-Object { "PCI\VEN_8086&DEV_$_" })
 # Change it when the build steps change: apply then builds again.
-$BuildId = 'netuio-e830-e835-1'
+$BuildId = 'netuio-e830-e835-dsa-1'
 $script:Failed = $false
 $script:NeedRestart = $false
 $script:Mounted = ''
@@ -195,17 +201,20 @@ function Item-Build([string]$act, $state) {
             New-Item -ItemType Directory -Force -Path $src | Out-Null
             Copy-Item -Recurse (Join-Path $Source 'netuio'), (Join-Path $Source 'virt2phys') $src
             # netuio.inf: the WDK 10.0.28000 refuses an INF with no PnpLockdown,
-            # and E830 and E835 are not in it.
+            # and E830, E835 and DSA are not in it.
             $inf = Join-Path $src 'netuio\netuio.inf'
             $lines = [System.Collections.Generic.List[string]](Get-Content $inf)
             foreach ($h in '[Version]', '[Standard.NT$ARCH$]', '[Strings]') {
                 if ($lines.IndexOf($h) -lt 0) { return Result 'build' 'error' "no $h in $inf" }
             }
             if (-not ($lines -match '^\s*PnpLockdown').Count) { $lines.Insert($lines.IndexOf('[Version]') + 1, 'PnpLockdown=1') }
-            foreach ($id in $AddedIds.Keys) {
+            $infIds = [ordered]@{}
+            foreach ($id in $AddedIds.Keys) { $infIds[$id] = "Ethernet Controller $($AddedIds[$id])" }
+            foreach ($id in $DsaIds.Keys) { $infIds[$id] = "Data Streaming Accelerator $($DsaIds[$id])" }
+            foreach ($id in $infIds.Keys) {
                 if (($lines -match "DEV_$id").Count) { continue }
                 $lines.Insert($lines.IndexOf('[Standard.NT$ARCH$]') + 1, "%Intel.F$id.Description%=netuio_Device, PCI\VEN_8086&DEV_$id")
-                $lines.Insert($lines.IndexOf('[Strings]') + 1, "Intel.F$id.Description = `"Intel(R) Ethernet Controller $($AddedIds[$id])`"")
+                $lines.Insert($lines.IndexOf('[Strings]') + 1, "Intel.F$id.Description = `"Intel(R) $($infIds[$id])`"")
             }
             $lines | Set-Content $inf -Encoding ASCII
             $log = Join-Path $WorkDir 'build.log'
@@ -303,11 +312,21 @@ function Item-Virt2phys([string]$act, $state) {
     }
 }
 
+# Each NetUIO device as "<PCI address> <status>", with " DSA" for a DSA device.
+function Format-NetuioDevices($devs) {
+    ($devs | ForEach-Object {
+            $id = $_.Id
+            $dsa = if (@($DsaHwids | Where-Object { $id -like "$_*" }).Count) { ' DSA' } else { '' }
+            "$($_.Pci) $($_.Status)$dsa"
+        }) -join ', '
+}
+
 function Item-Netuio([string]$act, $state) {
+    $ids = @(@($HardwareIds) + $DsaHwids | Sort-Object -Unique)
     $devs = @(Get-ServiceDevices 'netuio')
-    $want = @($HardwareIds | ForEach-Object { Get-HwidDevices $_ })
+    $want = @($ids | ForEach-Object { Get-HwidDevices $_ })
     $missing = @($want | Where-Object { $devs.Id -notcontains $_.InstanceId })
-    $list = ($devs | ForEach-Object { "$($_.Pci) $($_.Status)" }) -join ', '
+    $list = Format-NetuioDevices $devs
     switch ($act) {
         'status' {
             $ok = $devs.Count -gt 0 -and -not $missing.Count -and -not @($devs | Where-Object { $_.Status -ne 'OK' }).Count
@@ -322,12 +341,12 @@ function Item-Netuio([string]$act, $state) {
             # 3010: added, a restart is necessary.
             if ($r.Code -ne 0 -and $r.Code -ne 3010) { return Result 'netuio' 'error' "pnputil /add-driver ($($r.Code)): $($r.Out)" }
             $restart = $false
-            foreach ($id in $HardwareIds) {
+            foreach ($id in $ids) {
                 if ((Get-HwidDevices $id).Count) { if ((Invoke-Devcon @('update', $inf, $id)) -eq 1) { $restart = $true } }
             }
             $now = @(Get-ServiceDevices 'netuio')
-            $list = ($now | ForEach-Object { "$($_.Pci) $($_.Status)" }) -join ', '
-            if (-not $now.Count) { return Result 'netuio' 'set' "driver in the store; no device of $($HardwareIds -join ' ') now" }
+            $list = Format-NetuioDevices $now
+            if (-not $now.Count) { return Result 'netuio' 'set' "driver in the store; no device of $($ids -join ' ') now" }
             if ($restart -or @($now | Where-Object { $_.Status -ne 'OK' }).Count) { return Result 'netuio' 'restart' "ports: $list" }
             return Result 'netuio' 'set' "ports: $list"
         }

@@ -28,6 +28,11 @@ source, see the [build guide](build_WIN.md). For a Windows VM with VFs, see the
       (E830-CC for QSFP). Never give the ID of the NIC that Windows uses for
       its own network.
 
+    Setup also gives NetUIO to each Intel DSA (Data Streaming Accelerator)
+    device of the host: the DSA of Sapphire Rapids, Granite Rapids and
+    Diamond Rapids. MTL can then use it for DMA: see
+    [DMA setup](../features/dma.md).
+
 1. Restart Windows.
 
 Setup installs MTL in `C:\Program Files\MTL`, puts the DDP package of the
@@ -71,7 +76,7 @@ uninstall MTL in Settings > Apps.
     ```
 
 **Start > MTL > MTL status** shows each Windows setting and the PCI address of
-each NetUIO port.
+each NetUIO port. It marks a DSA device with `DSA`.
 
 ## 3. Performance
 
