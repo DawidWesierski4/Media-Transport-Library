@@ -627,6 +627,8 @@ void mtl_st20p_rx_ref_hold(MtlSt20pRxRef* ref, struct st_frame* frame);
  */
 void mtl_st20p_rx_frame_free(void* opaque, uint8_t* data);
 void mtl_st20p_rx_ref_close(MtlSt20pRxRef* ref);
+/* The planes of frame in the form of av_image_copy(); 4 planes at most */
+int mtl_st_frame_planes(const struct st_frame* frame, uint8_t* data[4], int linesize[4]);
 /* The first set rate of avg, codec and real, else 1/time_base if MTL supports it */
 AVRational mtl_stream_framerate(AVRational avg, AVRational codec, AVRational real,
                                 AVRational time_base);

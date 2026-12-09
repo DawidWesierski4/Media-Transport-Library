@@ -144,6 +144,10 @@ int st20p_rx_free(st20p_rx_handle handle) {
   return 0;
 }
 
+uint8_t st_frame_fmt_planes(enum st_frame_fmt fmt) {
+  return (fmt == ST_FRAME_FMT_YUV422PLANAR10LE) ? 3 : 1;
+}
+
 int st20_get_bandwidth_bps(int width, int height, enum st20_fmt fmt, enum st_fps fps,
                            bool interlaced, uint64_t* bps) {
   if ((width != 1920) || (height != 1080) || (fmt != ST20_FMT_YUV_422_10BIT) ||

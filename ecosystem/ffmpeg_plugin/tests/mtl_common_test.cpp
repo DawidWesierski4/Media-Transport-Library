@@ -1686,3 +1686,53 @@ TEST_F(FfmpegMtlCommonTest, RxRefFreesTheSessionOnceWhenOtherThreadsFreeTheFrame
   EXPECT_EQ(ut_ffmpeg_rx_free_calls(), 1);
   EXPECT_EQ(ut_ffmpeg_uninit_calls(), 1);
 }
+
+TEST_F(FfmpegMtlCommonTest, FramePlanesGiveEachPlaneOfAPlanarFrame) {
+  uint8_t buf[3][16];
+  st_frame frame = {};
+  frame.fmt = ST_FRAME_FMT_YUV422PLANAR10LE;
+  for (int i = 0; i < 3; i++) {
+    frame.addr[i] = buf[i];
+    frame.linesize[i] = 7680 >> (i ? 1 : 0);
+  }
+  uint8_t* data[4];
+  int linesize[4];
+
+  ASSERT_EQ(mtl_st_frame_planes(&frame, data, linesize), 0);
+  for (int i = 0; i < 3; i++) {
+    EXPECT_EQ(data[i], buf[i]) << i;
+    EXPECT_EQ(linesize[i], static_cast<int>(frame.linesize[i])) << i;
+  }
+  EXPECT_EQ(data[3], nullptr);
+  EXPECT_EQ(linesize[3], 0);
+}
+
+TEST_F(FfmpegMtlCommonTest, FramePlanesGiveOnePlaneOfAPackedFrame) {
+  uint8_t buf[16];
+  st_frame frame = {};
+  frame.fmt = ST_FRAME_FMT_UYVY;
+  frame.addr[0] = buf;
+  frame.addr[1] = buf;
+  frame.linesize[0] = 7680;
+  frame.linesize[1] = 7680;
+  uint8_t* data[4];
+  int linesize[4];
+
+  ASSERT_EQ(mtl_st_frame_planes(&frame, data, linesize), 0);
+  EXPECT_EQ(data[0], buf);
+  EXPECT_EQ(linesize[0], 7680);
+  EXPECT_EQ(data[1], nullptr);
+  EXPECT_EQ(linesize[1], 0);
+}
+
+TEST_F(FfmpegMtlCommonTest, FramePlanesRejectALineSizeOverIntMax) {
+  uint8_t buf[16];
+  st_frame frame = {};
+  frame.fmt = ST_FRAME_FMT_UYVY;
+  frame.addr[0] = buf;
+  frame.linesize[0] = static_cast<size_t>(INT_MAX) + 1;
+  uint8_t* data[4];
+  int linesize[4];
+
+  EXPECT_EQ(mtl_st_frame_planes(&frame, data, linesize), AVERROR(EINVAL));
+}

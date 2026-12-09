@@ -182,6 +182,15 @@ The st20p output also has `-tx_copy_once 1`: it copies a frame into each frame
 buffer once, and after that it sends the same buffers again. Use it only for a
 test with a looped source.
 
+The st20p output also takes decoded frames with `-c:v wrapped_avframe`: it
+copies the planes of each frame into the MTL frame, with no packet of the full
+frame size. With the `loop` filter, FFmpeg keeps the frames of the file and
+reads the file only once:
+
+```bash
+ffmpeg -f rawvideo -pix_fmt yuv422p10le -video_size 3840x2160 -framerate 30000/1001 -i clip.yuv -vf loop=loop=-1:size=120:start=0 -c:v wrapped_avframe -p_port 0000:af:01.1 -p_sip 192.168.96.3 -p_tx_ip 239.168.85.20 -udp_port 20000 -payload_type 96 -f mtl_st20p -
+```
+
 ### 2.2.1 Additional NIC port options (multi-BDF)
 
 The TX path can load more NICs than the primary and the redundant port. Use these options:

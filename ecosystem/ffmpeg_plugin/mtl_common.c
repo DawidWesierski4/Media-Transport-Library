@@ -19,6 +19,7 @@
 
 #include "mtl_common.h"
 
+#include <limits.h>
 #include <pthread.h>
 #include <stdatomic.h>
 #include <stdlib.h>
@@ -93,6 +94,20 @@ void mtl_st20p_rx_frame_free(void* opaque, uint8_t* data) {
 
 void mtl_st20p_rx_ref_close(MtlSt20pRxRef* ref) {
   mtl_st20p_rx_ref_put(ref);
+}
+
+int mtl_st_frame_planes(const struct st_frame* frame, uint8_t* data[4], int linesize[4]) {
+  int planes = st_frame_fmt_planes(frame->fmt);
+
+  for (int i = 0; i < 4; i++) {
+    data[i] = NULL;
+    linesize[i] = 0;
+    if ((i >= planes) || (i >= ST_MAX_PLANES)) continue;
+    if (frame->linesize[i] > INT_MAX) return AVERROR(EINVAL);
+    data[i] = frame->addr[i];
+    linesize[i] = (int)frame->linesize[i];
+  }
+  return 0;
 }
 
 #ifdef CLOCK_TAI
