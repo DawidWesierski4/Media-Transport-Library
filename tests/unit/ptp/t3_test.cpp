@@ -205,3 +205,35 @@ TEST_F(PtpT3SoftwareFallbackTest, TheSwitchHappensOnce) {
   EXPECT_EQ(ut_ptp_no_timesync_delta(ctx_), delta);
   EXPECT_EQ(ut_ptp_t3_timeout_in_a_row(ctx_), 0u);
 }
+
+/* With software timestamps, t3 is the TSC time of the TX burst. An alarm that
+ * reads it later makes t3 late by the delay of the alarm thread. */
+TEST_F(PtpT3Test, NoTimesyncTakesT3AtTheTxBurst) {
+  ut_ptp_set_tx_pool(ctx_);
+  uint64_t before = ut_ptp_now(ctx_);
+  ut_ptp_run_delay_req_task(ctx_);
+  uint64_t after = ut_ptp_now(ctx_);
+
+  EXPECT_EQ(ut_ptp_tx_bursts(), 1);
+  EXPECT_FALSE(ut_ptp_t3_pending(ctx_));
+  EXPECT_GE(ut_ptp_t3(ctx_), before);
+  EXPECT_LE(ut_ptp_t3(ctx_), after);
+}
+
+/* With software timestamps, a follow_up sends the delay_req at once, with no alarm. */
+TEST_F(PtpT3Test, NoTimesyncFollowUpSendsTheDelayReqAtOnce) {
+  const uint8_t seq = 7;
+  uint8_t follow_up[44] = {0};
+  follow_up[0] = 8; /* follow_up */
+  follow_up[1] = 2; /* PTP version */
+  follow_up[31] = seq;
+  for (int i = 34; i < 44; i++) follow_up[i] = 1; /* precise origin timestamp */
+  ut_ptp_set_tx_pool(ctx_);
+  ut_ptp_set_master_initialized(ctx_, true);
+  ut_ptp_set_t2_sequence_id(ctx_, seq);
+
+  ASSERT_EQ(ut_ptp_parse(ctx_, follow_up, sizeof(follow_up)), 0);
+
+  EXPECT_EQ(ut_ptp_tx_bursts(), 1);
+  EXPECT_NE(ut_ptp_t3(ctx_), 0u);
+}

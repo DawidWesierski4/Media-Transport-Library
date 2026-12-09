@@ -87,6 +87,10 @@ void ut_ptp_sync_from_user_no_timesync(ut_ptp_ctx* ctx);
 uint64_t ut_ptp_mbuf_time_stamp(ut_ptp_ctx* ctx, uint64_t raw_ns);
 /* Run the static delay_req tx-timestamp (t3) alarm handler. */
 void ut_ptp_run_t3_handler(ut_ptp_ctx* ctx);
+/* The mbuf pool of the delay_req; the stub sys queue sends each burst and counts it. */
+void ut_ptp_set_tx_pool(ut_ptp_ctx* ctx);
+int ut_ptp_tx_bursts(void);
+void ut_ptp_run_delay_req_task(ut_ptp_ctx* ctx);
 void ut_ptp_result_reset(ut_ptp_ctx* ctx);
 /* Run the static single-owner completion attempt for the current cycle. */
 void ut_ptp_try_complete_result(ut_ptp_ctx* ctx);

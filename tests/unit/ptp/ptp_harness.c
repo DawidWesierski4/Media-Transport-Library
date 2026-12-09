@@ -32,7 +32,14 @@
 
 #undef MTL_HAS_USDT
 #include "common/ut_common.h"
+#include "datapath/mt_queue.h"
+
+static uint16_t ut_ptp_sys_tx_burst(struct mtl_main_impl* impl, enum mtl_port port,
+                                    struct rte_mbuf** tx_pkts, uint16_t nb_pkts);
+
+#define mt_sys_queue_tx_burst ut_ptp_sys_tx_burst
 #include "mt_ptp.c"
+#undef mt_sys_queue_tx_burst
 
 /* ── opaque context ───────────────────────────────────────────────────── */
 
@@ -50,6 +57,21 @@ static uint64_t ut_g_read_tx_ns = 0;
 static uint64_t ut_g_raw_time_ns = 0;
 static int ut_g_read_time_ret = 0;
 static int ut_g_adjust_time_ret = 0;
+static int ut_g_tx_bursts = 0;
+
+/* sends each packet: frees it and counts the burst */
+static uint16_t ut_ptp_sys_tx_burst(struct mtl_main_impl* impl, enum mtl_port port,
+                                    struct rte_mbuf** tx_pkts, uint16_t nb_pkts) {
+  MTL_MAY_UNUSED(impl);
+  MTL_MAY_UNUSED(port);
+  rte_pktmbuf_free_bulk(tx_pkts, nb_pkts);
+  ut_g_tx_bursts++;
+  return nb_pkts;
+}
+
+int ut_ptp_tx_bursts(void) {
+  return ut_g_tx_bursts;
+}
 
 int rte_eth_timesync_read_time(uint16_t port_id, struct timespec* timestamp) {
   (void)port_id;
@@ -150,6 +172,7 @@ ut_ptp_ctx* ut_ptp_create(void) {
   ut_g_raw_time_ns = 0;
   ut_g_read_time_ret = 0;
   ut_g_adjust_time_ret = 0;
+  ut_g_tx_bursts = 0;
 
   ctx->impl.type = MT_HANDLE_MAIN;
   ctx->impl.tsc_hz = rte_get_tsc_hz();
@@ -167,6 +190,7 @@ ut_ptp_ctx* ut_ptp_create(void) {
 
 void ut_ptp_destroy(ut_ptp_ctx* ctx) {
   rte_eal_alarm_cancel(ptp_delay_req_handler, &ctx->ptp);
+  rte_eal_alarm_cancel(ptp_delay_req_read_tx_time_handler, &ctx->ptp);
   free(ctx);
 }
 
@@ -290,6 +314,19 @@ uint64_t ut_ptp_mbuf_time_stamp(ut_ptp_ctx* ctx, uint64_t raw_ns) {
 
 void ut_ptp_run_t3_handler(ut_ptp_ctx* ctx) {
   ptp_delay_req_read_tx_time_handler(&ctx->ptp);
+}
+
+void ut_ptp_set_tx_pool(ut_ptp_ctx* ctx) {
+  static struct rte_mempool* pool;
+  if (!pool)
+    pool = rte_pktmbuf_pool_create("ut_ptp_tx_pool", 63, 0, 0, RTE_MBUF_DEFAULT_BUF_SIZE,
+                                   SOCKET_ID_ANY);
+  ctx->ptp.mbuf_pool = pool;
+  ctx->impl.inf[MTL_PORT_P].drv_info.flags |= MT_DRV_F_NOT_DPDK_PMD; /* MAC of the inf */
+}
+
+void ut_ptp_run_delay_req_task(ut_ptp_ctx* ctx) {
+  ptp_delay_req_task(&ctx->ptp);
 }
 
 void ut_ptp_result_reset(ut_ptp_ctx* ctx) {
