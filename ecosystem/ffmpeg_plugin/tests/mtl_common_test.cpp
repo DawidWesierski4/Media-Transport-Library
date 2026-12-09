@@ -1575,3 +1575,35 @@ TEST_F(FfmpegMtlCommonTest, PtpInputAndPtpOutputShareOneHandle) {
   EXPECT_EQ(ut_ffmpeg_put(handle), 0);
   EXPECT_EQ(ut_ffmpeg_uninit_calls(), 1);
 }
+
+static constexpr AVRational kNoRate = {0, 0};
+static constexpr AVRational kRate2997 = {30000, 1001};
+static constexpr AVRational kRate5994 = {60000, 1001};
+
+static void ExpectRate(AVRational rate, AVRational expected) {
+  EXPECT_EQ(rate.num, expected.num);
+  EXPECT_EQ(rate.den, expected.den);
+}
+
+TEST_F(FfmpegMtlCommonTest, StreamFramerateTakesTheAverageRateFirst) {
+  ExpectRate(mtl_stream_framerate(kRate2997, kRate5994, kRate5994, {1, 90000}),
+             kRate2997);
+}
+
+/* A stream copy leaves avg_frame_rate 0/0 */
+TEST_F(FfmpegMtlCommonTest, StreamFramerateOfAStreamCopyTakesTheCodecRate) {
+  ExpectRate(mtl_stream_framerate(kNoRate, kRate2997, kRate5994, {1, 90000}), kRate2997);
+}
+
+TEST_F(FfmpegMtlCommonTest, StreamFramerateTakesTheRealRateThird) {
+  ExpectRate(mtl_stream_framerate(kNoRate, {0, 1}, kRate2997, {1, 90000}), kRate2997);
+}
+
+TEST_F(FfmpegMtlCommonTest, StreamFramerateTakesTheTimeBaseOfAFrameLast) {
+  ExpectRate(mtl_stream_framerate(kNoRate, kNoRate, kNoRate, {1001, 30000}), kRate2997);
+}
+
+TEST_F(FfmpegMtlCommonTest, StreamFramerateRejectsATimeBaseThatIsNoFrameRate) {
+  AVRational rate = mtl_stream_framerate(kNoRate, kNoRate, kNoRate, {1, 90000});
+  EXPECT_LE(rate.num, 0);
+}

@@ -107,8 +107,9 @@ enum mtl_pmd_type mtl_pmd_by_port_name(const char* port) {
 }
 
 enum st_fps st_frame_rate_to_st_fps(double framerate) {
-  (void)framerate;
-  return ST_FPS_P59_94;
+  if ((framerate > 29.96) && (framerate < 29.98)) return ST_FPS_P29_97;
+  if ((framerate > 59.93) && (framerate < 59.95)) return ST_FPS_P59_94;
+  return ST_FPS_MAX;
 }
 
 uint64_t st10_media_clk_to_tai(uint64_t anchor_tai_ns, uint32_t media_ts,

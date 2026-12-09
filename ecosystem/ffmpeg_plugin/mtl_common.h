@@ -40,6 +40,7 @@
 // clang-format on
 
 #include "libavcodec/codec_desc.h"
+#include "libavcodec/version.h"
 #include "libavformat/avformat.h"
 #include "libavformat/internal.h"
 #if (defined(MTL_FFMPEG_6_1) || defined(MTL_FFMPEG_7_0))
@@ -616,6 +617,19 @@ typedef struct MtlLatencyStat {
 } MtlLatencyStat;
 
 enum st_fps framerate_to_st_fps(AVRational framerate);
+/* The first set rate of avg, codec and real, else 1/time_base if MTL supports it */
+AVRational mtl_stream_framerate(AVRational avg, AVRational codec, AVRational real,
+                                AVRational time_base);
+#ifndef MTL_FFMPEG_UNIT_TEST
+static inline AVRational mtl_tx_stream_framerate(const AVStream* st) {
+#if LIBAVCODEC_VERSION_INT >= AV_VERSION_INT(60, 11, 100)
+  AVRational codec = st->codecpar->framerate;
+#else
+  AVRational codec = {0, 0};
+#endif
+  return mtl_stream_framerate(st->avg_frame_rate, codec, st->r_frame_rate, st->time_base);
+}
+#endif
 
 void mtl_latency_stat_add(MtlLatencyStat* stat, const struct st_frame* frame,
                           uint64_t now_ns);

@@ -37,6 +37,21 @@ enum st_fps framerate_to_st_fps(AVRational framerate) {
   return st_frame_rate_to_st_fps(fps);
 }
 
+static bool mtl_rate_is_set(AVRational rate) {
+  return (rate.num > 0) && (rate.den > 0);
+}
+
+AVRational mtl_stream_framerate(AVRational avg, AVRational codec, AVRational real,
+                                AVRational time_base) {
+  AVRational frame = {time_base.den, time_base.num};
+
+  if (mtl_rate_is_set(avg)) return avg;
+  if (mtl_rate_is_set(codec)) return codec;
+  if (mtl_rate_is_set(real)) return real;
+  if (mtl_rate_is_set(frame) && (framerate_to_st_fps(frame) != ST_FPS_MAX)) return frame;
+  return (AVRational){0, 1};
+}
+
 #ifdef CLOCK_TAI
 #define MTL_FFMPEG_TAI_CLOCK CLOCK_TAI
 #else
