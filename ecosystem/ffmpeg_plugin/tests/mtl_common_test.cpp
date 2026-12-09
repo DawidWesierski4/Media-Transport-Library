@@ -1291,6 +1291,7 @@ TEST_F(FfmpegMtlCommonTest, SharedHandleRejectsDifferentTuning) {
       [](StDevArgs* a) { a->nb_tx_desc = 2048; },
       [](StDevArgs* a) { a->nb_rx_desc = 2048; },
       [](StDevArgs* a) { a->stat_period = 5; },
+      [](StDevArgs* a) { a->video_migrate = 0; },
   };
   StDevArgs first = {};
   first.sch_session_quota = 60;
@@ -1299,6 +1300,7 @@ TEST_F(FfmpegMtlCommonTest, SharedHandleRejectsDifferentTuning) {
   first.nb_tx_desc = 1024;
   first.nb_rx_desc = 4096;
   first.stat_period = 2;
+  first.video_migrate = 1;
   int idx = -1;
   mtl_handle handle = ut_ffmpeg_get(&first, &idx);
   ASSERT_NE(handle, nullptr);
@@ -1735,6 +1737,40 @@ TEST_F(FfmpegMtlCommonTest, FramePlanesRejectALineSizeOverIntMax) {
   int linesize[4];
 
   EXPECT_EQ(mtl_st_frame_planes(&frame, data, linesize), AVERROR(EINVAL));
+}
+
+TEST_F(FfmpegMtlCommonTest, VideoMigrateOptionIsOnByDefaultInBothDirections) {
+  for (const AVOption* options : {kTxOptions, kRxOptions}) {
+    size_t count =
+        options == kTxOptions ? ut_ffmpeg_tx_options_cnt : ut_ffmpeg_rx_options_cnt;
+    const AVOption* option = nullptr;
+    for (size_t i = 0; i < count; i++) {
+      if (!strcmp(options[i].name, "video_migrate")) option = &options[i];
+    }
+    ASSERT_NE(option, nullptr);
+    EXPECT_EQ(option->offset,
+              static_cast<int>(offsetof(FfmpegOptionContext, devArgs.video_migrate)));
+    EXPECT_EQ(option->type, AV_OPT_TYPE_BOOL);
+    EXPECT_EQ(option->default_val.i64, 1);
+    EXPECT_EQ(option->flags,
+              options == kTxOptions ? kEncodingOptionFlag : kDecodingOptionFlag);
+  }
+}
+
+TEST_F(FfmpegMtlCommonTest, VideoMigrateSetsBothMigrateFlags) {
+  for (int migrate : {0, 1}) {
+    SCOPED_TRACE(migrate);
+    ut_ffmpeg_reset();
+    StDevArgs args = {};
+    args.video_migrate = migrate;
+    int idx = -1;
+    mtl_handle handle = ut_ffmpeg_get(&args, &idx);
+    ASSERT_NE(handle, nullptr);
+    uint64_t flags = ut_ffmpeg_last_init_params()->flags;
+    EXPECT_EQ(!!(flags & MTL_FLAG_TX_VIDEO_MIGRATE), !!migrate);
+    EXPECT_EQ(!!(flags & MTL_FLAG_RX_VIDEO_MIGRATE), !!migrate);
+    ASSERT_EQ(ut_ffmpeg_put(handle), 0);
+  }
 }
 
 TEST_F(FfmpegMtlCommonTest, StFpsRationalIsTheExactRate) {

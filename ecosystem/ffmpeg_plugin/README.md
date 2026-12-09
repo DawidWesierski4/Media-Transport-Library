@@ -183,6 +183,9 @@ Give the same values to each input and output of one process:
    the MTL default.
 1. `-stat_period N`: MTL writes its stat dump each N seconds. 0 uses the MTL
    default, 10 seconds.
+1. `-video_migrate 0`: MTL keeps each video session on its first scheduler.
+   With 1, the default, MTL can move a session to another scheduler when its
+   scheduler is busy, for example in the first, slow pass of a `loop` filter.
 
 The st20p output also has `-tx_copy_once 1`: it copies a frame into each frame
 buffer once, and after that it sends the same buffers again. Use it only for a

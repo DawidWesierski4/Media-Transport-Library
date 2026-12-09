@@ -146,6 +146,14 @@
        0,                                                                                  \
        UINT16_MAX,                                                                         \
        DEC},                                                                               \
+      {"video_migrate",                                                                    \
+       "let mtl move a video session to another scheduler",                                \
+       OFFSET(devArgs.video_migrate),                                                      \
+       AV_OPT_TYPE_BOOL,                                                                   \
+       {.i64 = 1},                                                                         \
+       0,                                                                                  \
+       1,                                                                                  \
+       DEC},                                                                               \
       {"r_port",           "mtl r port",  OFFSET(devArgs.port[MTL_PORT_R]),                \
        AV_OPT_TYPE_STRING, {.str = NULL}, .flags = DEC},                                   \
       {"p_sip",       "mtl local ip", OFFSET(devArgs.sip[MTL_PORT_P]), AV_OPT_TYPE_STRING, \
@@ -520,6 +528,14 @@
        0,                                                                                  \
        UINT16_MAX,                                                                         \
        ENC},                                                                               \
+      {"video_migrate",                                                                    \
+       "let mtl move a video session to another scheduler",                                \
+       OFFSET(devArgs.video_migrate),                                                      \
+       AV_OPT_TYPE_BOOL,                                                                   \
+       {.i64 = 1},                                                                         \
+       0,                                                                                  \
+       1,                                                                                  \
+       ENC},                                                                               \
       {"ptp_pi",                                                                           \
        "use PI controller for built-in PTP (PF only)",                                     \
        OFFSET(devArgs.ptp_pi),                                                             \
@@ -583,6 +599,7 @@ typedef struct StDevArgs {
   int nb_tx_desc;
   int nb_rx_desc;
   int stat_period;
+  int video_migrate;
 } StDevArgs;
 
 typedef struct StTxSessionPortArgs {

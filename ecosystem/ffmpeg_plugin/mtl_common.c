@@ -241,8 +241,8 @@ static int mtl_dev_build_params(AVFormatContext* ctx, const struct StDevArgs* ar
     p->num_ports++;
   }
 
-  p->flags |= MTL_FLAG_TX_VIDEO_MIGRATE;
-  p->flags |= MTL_FLAG_RX_VIDEO_MIGRATE;
+  if (args->video_migrate)
+    p->flags |= MTL_FLAG_TX_VIDEO_MIGRATE | MTL_FLAG_RX_VIDEO_MIGRATE;
   p->flags |= MTL_FLAG_RX_SEPARATE_VIDEO_LCORE;
   p->flags |= MTL_FLAG_BIND_NUMA;
   p->log_level = MTL_LOG_LEVEL_INFO;
