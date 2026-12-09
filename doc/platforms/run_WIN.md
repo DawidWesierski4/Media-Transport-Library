@@ -21,8 +21,10 @@ source, see the [build guide](build_WIN.md). For a Windows VM with VFs, see the
 
 1. Run the installer. On the "Host settings" page:
 
-    - **Scheduler CPUs**: keep `auto` (the last half of the cores, at most 8
-      CPUs), or give a list, for example `8-15`.
+    - **Scheduler CPUs**: keep `auto` (the last half of the cores of the NUMA
+      node of the NetUIO ports, at most 8 CPUs), or give a list, for example
+      `8-15`. A CPU number counts the CPUs of processor group 0 first, then of
+      group 1, and so on.
     - **NetUIO device IDs**: nothing for a VF. For a PF, its ID, for example
       `PCI\VEN_8086&DEV_1592` (E810-C for QSFP) or `PCI\VEN_8086&DEV_12D2`
       (E830-CC for QSFP). Never give the ID of the NIC that Windows uses for

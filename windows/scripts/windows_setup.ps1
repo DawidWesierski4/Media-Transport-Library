@@ -57,8 +57,13 @@ and vbs take effect after a restart of Windows; lockpages at the next logon.
 
 Do not reserve CPU 0, keep two CPUs or more for Windows, and reserve both
 threads of a core when SMT is on. -SchedulerCpus auto does this: the last
-half of the cores of processor group 0, at most 8 CPUs, each core with all
-its threads. With fewer than 4 cores, auto reserves no CPU.
+half of the cores of the NUMA node of the NetUIO ports (of CPU 0 when no
+port gives its node), at most 8 CPUs, each core with all its threads. With
+fewer than 4 cores on that node, auto reserves no CPU.
+
+A CPU number is the number that DPDK gives the CPU: the CPUs of processor
+group 0, then of group 1, and so on. With 64 CPUs in group 0 and 16 in group
+1, CPU 64 is the first CPU of group 1 and CPU 80 the first of group 2.
 
 .EXAMPLE
 .\windows_setup.ps1 apply -SchedulerCpus 8-15
@@ -209,9 +214,29 @@ function Restore-RegValue([string]$key, [string]$name, $value, [string]$type) {
     }
 }
 
-# -SchedulerCpus auto: the last half of the cores of group 0, at most 8 CPUs.
+# The NUMA node of most NetUIO ports, the lowest on a tie; -1 with no port that
+# gives one. The DSA devices of NetUIO do not count.
+function Get-PortNumaNode {
+    $dsa = '^PCI\\VEN_8086&DEV_(0B25|11FB|1212)&'
+    $nodes = @(Get-PnpDevice -PresentOnly -ErrorAction SilentlyContinue | Where-Object {
+            $_.InstanceId -notmatch $dsa -and
+            (Get-RegValue "HKLM:\SYSTEM\CurrentControlSet\Enum\$($_.InstanceId)" 'Service') -eq 'netuio'
+        } | ForEach-Object {
+                (Get-PnpDeviceProperty -InstanceId $_.InstanceId -KeyName DEVPKEY_Device_Numa_Node -ErrorAction SilentlyContinue).Data
+            } | Where-Object { $null -ne $_ })
+    if (-not $nodes.Count) { return -1 }
+    return [int](@($nodes | Group-Object | Sort-Object @{ Expression = 'Count'; Descending = $true }, @{ Expression = { [int]$_.Name } })[0].Name)
+}
+
+# -SchedulerCpus auto: the last half of the cores of the NUMA node of the
+# NetUIO ports (of CPU 0 with no port), at most 8 CPUs. Never a CPU of another
+# node, which would put the scheduler threads far from the NIC.
 function Get-AutoCpus {
-    $cores = @(Get-CpuSets | Where-Object { $_.Group -eq 0 } | Group-Object Core | Sort-Object { [int]$_.Group[0].Cpu })
+    $sets = Get-CpuSets
+    $node = Get-PortNumaNode
+    if ($node -lt 0) { $node = ($sets | Where-Object { $_.Cpu -eq 0 }).Numa }
+    $cores = @($sets | Where-Object { $_.Numa -eq $node } | Group-Object Group, Core | Sort-Object { [int]$_.Group[0].Cpu })
+    if (-not $cores.Count) { return , @() }
     $n = [math]::Min([math]::Floor($cores.Count / 2), [math]::Floor(8 / [math]::Max(1, $cores[0].Count)))
     if ($cores.Count -lt 4 -or $n -lt 1) { return , @() }
     return , @($cores[($cores.Count - $n)..($cores.Count - 1)] | ForEach-Object { $_.Group.Cpu } | Sort-Object)
@@ -391,7 +416,7 @@ function Item-CpuSets([string]$act, $state) {
             return Result 'cpusets' $st "ReservedCpuSets $(ConvertTo-Hex $now), want $(ConvertTo-Hex $want) (CPUs $($cpus -join ',')); allocated now: $alloc"
         }
         'apply' {
-            if (-not $cpus.Count -and $SchedulerCpus -eq 'auto') { return Result 'cpusets' 'skip' 'auto: fewer than 4 cores, no CPU reserved' }
+            if (-not $cpus.Count -and $SchedulerCpus -eq 'auto') { return Result 'cpusets' 'skip' 'auto: fewer than 4 cores on the NUMA node of the ports, no CPU reserved' }
             if (-not $cpus.Count) { return Result 'cpusets' 'error' 'give -SchedulerCpus, for example 8-15' }
             Test-SchedulerCpus $cpus $sets
             $want = ConvertTo-Mask $cpus $bytes
