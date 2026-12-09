@@ -25,6 +25,7 @@
 static mtl_handle g_mtl_shared_handle = NULL;
 static int g_mtl_ref_cnt;
 static struct mtl_init_params g_mtl_shared_params;
+static char g_mtl_shared_lcores[256];
 static pthread_mutex_t g_mtl_lifecycle_mutex = PTHREAD_MUTEX_INITIALIZER;
 
 #define MTL_FFMPEG_PTP_FLAGS \
@@ -132,7 +133,13 @@ static int mtl_dev_build_params(AVFormatContext* ctx, const struct StDevArgs* ar
     p->ptp_get_time_fn = mtl_get_tai_time;
   }
 
-  if (args->lcores) p->lcores = args->lcores;
+  if (args->lcores) {
+    if (strlen(args->lcores) >= sizeof(g_mtl_shared_lcores)) {
+      err(ctx, "%s, lcores list is too long\n", __func__);
+      return AVERROR(EINVAL);
+    }
+    p->lcores = args->lcores;
+  }
   if (args->dma_auto) p->flags |= MTL_FLAG_DMA_AUTO;
 
   if (args->dma_dev) {
@@ -200,6 +207,11 @@ static bool mtl_dev_params_compatible(const struct mtl_init_params* requested,
   if ((requested_ptp & MTL_FLAG_PTP_ENABLE) && (requested_ptp != active_ptp))
     return false;
 
+  if (!requested->lcores != !active->lcores) return false;
+  if (requested->lcores && strcmp(requested->lcores, active->lcores)) return false;
+  requested_resources.lcores = NULL;
+  active_resources.lcores = NULL;
+
   /* A later session may load only a subset of the active ports, e.g. its one NIC. */
   if (!mtl_dev_ports_loaded(requested, active)) return false;
   requested_resources.num_ports = active->num_ports;
@@ -248,6 +260,10 @@ mtl_handle mtl_dev_get(AVFormatContext* ctx, const struct StDevArgs* args, int* 
 
   g_mtl_shared_handle = handle;
   g_mtl_shared_params = p;
+  if (p.lcores) {
+    snprintf(g_mtl_shared_lcores, sizeof(g_mtl_shared_lcores), "%s", p.lcores);
+    g_mtl_shared_params.lcores = g_mtl_shared_lcores;
+  }
   *idx = 0;
   g_mtl_ref_cnt = 1;
   info(ctx, "%s, handle %p ref cnt %d\n", __func__, handle, g_mtl_ref_cnt);

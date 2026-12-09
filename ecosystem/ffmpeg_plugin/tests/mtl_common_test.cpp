@@ -7,6 +7,7 @@
 #include <climits>
 #include <cstddef>
 #include <cstring>
+#include <string>
 #include <thread>
 
 #include "mtl_common_harness.h"
@@ -1126,4 +1127,63 @@ TEST_F(FfmpegMtlCommonTest, NoLcoresLetsMtlSelect) {
   ASSERT_NE(handle, nullptr);
   EXPECT_EQ(ut_ffmpeg_last_init_params()->lcores, nullptr);
   ASSERT_EQ(ut_ffmpeg_put(handle), 0);
+}
+
+/* Each AVFormatContext holds its own copy of an option string */
+TEST_F(FfmpegMtlCommonTest, SharedHandleAcceptsSameLcoresOfAnotherContext) {
+  char first_lcores[] = "12-13";
+  char second_lcores[] = "12-13";
+  StDevArgs first = {};
+  first.lcores = first_lcores;
+  StDevArgs second = {};
+  second.lcores = second_lcores;
+  int idx = -1;
+  mtl_handle handle = ut_ffmpeg_get(&first, &idx);
+  ASSERT_NE(handle, nullptr);
+
+  EXPECT_EQ(ut_ffmpeg_get(&second, &idx), handle);
+  EXPECT_EQ(ut_ffmpeg_put(handle), 0);
+  EXPECT_EQ(ut_ffmpeg_put(handle), 0);
+}
+
+TEST_F(FfmpegMtlCommonTest, SharedHandleRejectsDifferentLcores) {
+  StDevArgs first = {};
+  first.lcores = const_cast<char*>("12-13");
+  StDevArgs second = {};
+  second.lcores = const_cast<char*>("14-15");
+  StDevArgs none = {};
+  int idx = -1;
+  mtl_handle handle = ut_ffmpeg_get(&first, &idx);
+  ASSERT_NE(handle, nullptr);
+
+  EXPECT_EQ(ut_ffmpeg_get(&second, &idx), nullptr);
+  EXPECT_EQ(ut_ffmpeg_get(&none, &idx), nullptr);
+  EXPECT_EQ(ut_ffmpeg_put(handle), 0);
+  EXPECT_EQ(ut_ffmpeg_uninit_calls(), 1);
+}
+
+/* The first context may close while a later one still holds the handle */
+TEST_F(FfmpegMtlCommonTest, SharedHandleKeepsLcoresOfAClosedContext) {
+  char first_lcores[] = "12-13";
+  StDevArgs first = {};
+  first.lcores = first_lcores;
+  int idx = -1;
+  mtl_handle handle = ut_ffmpeg_get(&first, &idx);
+  ASSERT_NE(handle, nullptr);
+  first_lcores[0] = '\0';
+
+  StDevArgs second = {};
+  second.lcores = const_cast<char*>("12-13");
+  EXPECT_EQ(ut_ffmpeg_get(&second, &idx), handle);
+  EXPECT_EQ(ut_ffmpeg_put(handle), 0);
+  EXPECT_EQ(ut_ffmpeg_put(handle), 0);
+}
+
+TEST_F(FfmpegMtlCommonTest, OverlongLcoresRejectsBeforeMtlInit) {
+  std::string lcores(256, '1');
+  StDevArgs args = {};
+  args.lcores = &lcores[0];
+  int idx = -1;
+  EXPECT_EQ(ut_ffmpeg_get(&args, &idx), nullptr);
+  EXPECT_EQ(ut_ffmpeg_init_calls(), 0);
 }
