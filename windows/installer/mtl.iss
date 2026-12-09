@@ -236,7 +236,7 @@ begin
     if Trim(HostPage.Values[0]) <> '' then
       Args := Args + ' -SchedulerCpus ' + PsQuote(Trim(HostPage.Values[0]))
     else
-      Args := Args + ' -Items testsign,lockpages,dirs,path,power,defender,vbs';
+      Args := Args + ' -Items testsign,lockpages,dirs,path,power,defender,vbs,dps';
     Code := RunScript('windows_setup.ps1', Args, 'windows_setup.log');
     if Code <> 0 then
       SuppressibleMsgBox('windows_setup.ps1 did not apply each setting (exit code ' + IntToStr(Code) +

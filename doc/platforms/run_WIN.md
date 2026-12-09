@@ -143,6 +143,10 @@ to time for its own work, also a CPU that `ReservedCpuSets` keeps for MTL:
   Linux.
 - Deferred procedure calls, interrupts between the CPUs, and the work of
   the Windows services, updates and start-up also take time on the CPUs.
+- The Diagnostic Policy Service (DPS) reads the pool tag table of the
+  kernel about each 16 minutes, two times. Each read stops each CPU for
+  about 1 ms, and a TX scheduler then sends a frame up to 2 ms late. The
+  `dps` item of `windows_setup.ps1` turns DPS off (setup does it).
 - In a VM, the hypervisor adds its own stops (see the VM guide).
 
 With the rate limit pacing, MTL sends pad packets before packet 0 of each

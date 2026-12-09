@@ -33,6 +33,14 @@ The items, in order:
              C:\msys64 and C:\dpdk for a source build; the default process
              is RxTxApp.exe.
   vbs        Virtualization-based security and Memory Integrity off.
+  dps        The Diagnostic Policy Service (DPS) disabled and stopped. Its
+             resource usage monitor (SRUM) reads the pool tag table of the
+             kernel about each 16 minutes, two times. Each read runs work
+             on each CPU, also on a reserved CPU, and stops each CPU for
+             about 1 ms: a TX scheduler then sends a frame up to 2 ms late.
+             Without DPS, Windows keeps no SRUM data (the App history of
+             Task Manager, the data usage) and runs no automatic problem
+             diagnosis.
   updates    Only when -Items names it: no Windows Update while MTL runs.
              The services wuauserv and UsoSvc are disabled and stopped, and
              the policy NoAutoUpdate is 1. The Defender signature updates
@@ -63,8 +71,8 @@ param(
     [ValidateSet('status', 'apply', 'undo')]
     [string]$Action = 'status',
     [string]$SchedulerCpus = '',
-    [ValidateSet('testsign', 'lockpages', 'dirs', 'path', 'cpusets', 'irq', 'power', 'defender', 'vbs', 'updates')]
-    [string[]]$Items = @('testsign', 'lockpages', 'dirs', 'path', 'cpusets', 'irq', 'power', 'defender', 'vbs'),
+    [ValidateSet('testsign', 'lockpages', 'dirs', 'path', 'cpusets', 'irq', 'power', 'defender', 'vbs', 'dps', 'updates')]
+    [string[]]$Items = @('testsign', 'lockpages', 'dirs', 'path', 'cpusets', 'irq', 'power', 'defender', 'vbs', 'dps'),
     [string]$User = $env:USERNAME,
     [string[]]$ExcludePaths = @(),
     [string[]]$ExcludeProcesses = @('RxTxApp.exe'),
@@ -574,6 +582,31 @@ function Item-Vbs([string]$act, $state) {
     }
 }
 
+function Item-Dps([string]$act, $state) {
+    $svc = Get-Service DPS -ErrorAction SilentlyContinue
+    if (-not $svc) { return Result 'dps' 'ok' 'no DPS service' }
+    $good = ($svc.StartType -eq 'Disabled') -and ($svc.Status -eq 'Stopped')
+    $text = "DPS $($svc.StartType) $($svc.Status)"
+    switch ($act) {
+        'status' { return Result 'dps' $(if ($good) { 'ok' } else { 'differs' }) $text }
+        'apply' {
+            if ($good) { return Result 'dps' 'ok' $text }
+            if (-not $state.PSObject.Properties['dps']) { Set-StateItem $state 'dps' @{ start = [string]$svc.StartType } }
+            Set-Service -Name DPS -StartupType Disabled
+            Stop-Service -Name DPS -Force -ErrorAction SilentlyContinue
+            return Result 'dps' 'set' 'DPS off'
+        }
+        'undo' {
+            if (-not $state.PSObject.Properties['dps']) { return Result 'dps' 'ok' 'nothing to undo' }
+            $start = [string]$state.dps.start
+            Set-Service -Name DPS -StartupType $start
+            if ($start -eq 'Automatic') { Start-Service -Name DPS -ErrorAction SilentlyContinue }
+            Remove-StateItem $state 'dps'
+            return Result 'dps' 'set' "DPS back to $start"
+        }
+    }
+}
+
 function Item-Updates([string]$act, $state) {
     $svc = @($WuServices | ForEach-Object { Get-Service $_ -ErrorAction SilentlyContinue } | Where-Object { $_ })
     $policy = Get-RegValue $WuKey 'NoAutoUpdate'
@@ -613,9 +646,9 @@ function Item-Updates([string]$act, $state) {
 $state = Get-State
 $map = @{
     testsign = 'Item-TestSign'; lockpages = 'Item-LockPages'; dirs = 'Item-Dirs'; path = 'Item-Path'; cpusets = 'Item-CpuSets'
-    irq = 'Item-Irq'; power = 'Item-Power'; defender = 'Item-Defender'; vbs = 'Item-Vbs'; updates = 'Item-Updates'
+    irq = 'Item-Irq'; power = 'Item-Power'; defender = 'Item-Defender'; vbs = 'Item-Vbs'; dps = 'Item-Dps'; updates = 'Item-Updates'
 }
-$order = @('testsign', 'lockpages', 'dirs', 'path', 'cpusets', 'irq', 'power', 'defender', 'vbs', 'updates')
+$order = @('testsign', 'lockpages', 'dirs', 'path', 'cpusets', 'irq', 'power', 'defender', 'vbs', 'dps', 'updates')
 # apply does updates only when -Items names it; status and undo do each item.
 if ($Action -ne 'apply' -and -not $PSBoundParameters.ContainsKey('Items')) { $Items = $order }
 if ($Action -eq 'undo') { [array]::Reverse($order) }
