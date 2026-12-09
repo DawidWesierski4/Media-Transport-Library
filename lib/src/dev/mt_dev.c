@@ -1783,6 +1783,11 @@ static int dev_if_select_pacing(struct mt_interface* inf) {
           __func__, port);
       return -EINVAL;
     }
+    if (mt_user_ptp_shm(inf->parent)) {
+      err("%s(%d), tsn pacing needs the ptp service on the phc, not MTL_FLAG_PTP_SHM\n",
+          __func__, port);
+      return -EINVAL;
+    }
   }
 
   return 0;

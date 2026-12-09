@@ -1,0 +1,225 @@
+/* SPDX-License-Identifier: BSD-3-Clause
+ * Copyright(c) 2026 Intel Corporation
+ *
+ * MTL_FLAG_PTP_SHM: the PTP time of a host page in an ivshmem device. The data plane
+ * takes this time for each pacing epoch, so no read may give 0.
+ *
+ * Run: ./build_unit/tests/unit/UnitTest --gtest_filter='PtpShm*'
+ */
+
+#include <gtest/gtest.h>
+
+#include <cerrno>
+#include <cstring>
+#include <string>
+
+#include "mtl_api.h"
+#include "ptp/ptp_harness.h"
+#include "ptp/ptp_shm_harness.h"
+
+namespace {
+
+constexpr uint64_t kPtpNs = 1796820000000000000ull;
+constexpr uint64_t kGuestTsc = 1000000ull;
+constexpr uint16_t kRedHat = 0x1af4;
+constexpr uint16_t kIvshmem = 0x1110;
+
+class PtpShmReadTest : public ::testing::Test {
+ protected:
+  void SetUp() override {
+    ASSERT_EQ(ut_ptp_init(), 0);
+    ut_ptp_shm_page_init(&page_, kGuestTsc, kPtpNs);
+    page_.ns_per_tsc = 0.5;
+    shm_ = ut_ptp_shm_open_page(&page_);
+    ASSERT_NE(shm_, nullptr);
+  }
+  void TearDown() override {
+    mt_ptp_shm_close(shm_);
+  }
+  struct mt_ptp_shm_page page_;
+  struct mt_ptp_shm_ctx* shm_ = nullptr;
+};
+
+TEST_F(PtpShmReadTest, ExtrapolatesThePageByTheTsc) {
+  EXPECT_EQ(ut_ptp_shm_now_tsc(shm_, kGuestTsc + 2000), kPtpNs + 1000);
+  EXPECT_EQ(ut_ptp_shm_now_tsc(shm_, kGuestTsc - 1000), kPtpNs - 500);
+  EXPECT_EQ(mt_ptp_shm_take_fallbacks(shm_), 0u);
+}
+
+TEST_F(PtpShmReadTest, AWriterInProgressGivesTheLastGoodSample) {
+  page_.seq = 3;
+  page_.ptp_ns = 1; /* half written */
+  EXPECT_EQ(ut_ptp_shm_now_tsc(shm_, kGuestTsc + 2000), kPtpNs + 1000);
+  EXPECT_EQ(mt_ptp_shm_take_fallbacks(shm_), 1u);
+  EXPECT_EQ(mt_ptp_shm_take_fallbacks(shm_), 0u);
+}
+
+TEST_F(PtpShmReadTest, ABadHeaderGivesTheLastGoodSample) {
+  page_.magic = 0;
+  EXPECT_EQ(ut_ptp_shm_now_tsc(shm_, kGuestTsc + 2000), kPtpNs + 1000);
+  page_.magic = MT_PTP_SHM_MAGIC;
+  page_.ns_per_tsc = 0.0;
+  EXPECT_EQ(ut_ptp_shm_now_tsc(shm_, kGuestTsc + 2000), kPtpNs + 1000);
+  EXPECT_EQ(mt_ptp_shm_take_fallbacks(shm_), 2u);
+}
+
+TEST_F(PtpShmReadTest, TheLastGoodSampleIsTheNewestPage) {
+  page_.seq = 4;
+  page_.guest_tsc = kGuestTsc + 10000;
+  page_.ptp_ns = kPtpNs + 7000;
+  EXPECT_EQ(ut_ptp_shm_now_tsc(shm_, kGuestTsc + 10000), kPtpNs + 7000);
+  page_.magic = 0;
+  EXPECT_EQ(ut_ptp_shm_now_tsc(shm_, kGuestTsc + 12000), kPtpNs + 8000);
+}
+
+TEST_F(PtpShmReadTest, AReadBeforeThePtpEpochIsNotZero) {
+  page_.seq = 4;
+  page_.ptp_ns = 1000;
+  EXPECT_EQ(ut_ptp_shm_now_tsc(shm_, 0), 1000u);
+}
+
+TEST(PtpShmOpenPageTest, RefusesAPageThatIsNotValid) {
+  ASSERT_EQ(ut_ptp_init(), 0);
+  struct mt_ptp_shm_page pg;
+  ut_ptp_shm_page_init(&pg, kGuestTsc, kPtpNs);
+  pg.magic = 0xdeadbeefull;
+  EXPECT_EQ(ut_ptp_shm_open_page(&pg), nullptr);
+  ut_ptp_shm_page_init(&pg, kGuestTsc, kPtpNs);
+  pg.version = MT_PTP_SHM_VERSION + 1;
+  EXPECT_EQ(ut_ptp_shm_open_page(&pg), nullptr);
+  ut_ptp_shm_page_init(&pg, kGuestTsc, kPtpNs);
+  pg.ns_per_tsc = 10.0;
+  EXPECT_EQ(ut_ptp_shm_open_page(&pg), nullptr);
+  ut_ptp_shm_page_init(&pg, kGuestTsc, 0);
+  EXPECT_EQ(ut_ptp_shm_open_page(&pg), nullptr);
+}
+
+class PtpShmTreeTest : public ::testing::Test {
+ protected:
+  void SetUp() override {
+    ASSERT_EQ(ut_ptp_shm_tree_create(), 0);
+    ut_ptp_shm_page_init(&page_, ut_ptp_shm_tsc(), kPtpNs);
+  }
+  void TearDown() override {
+    ut_ptp_shm_tree_destroy();
+  }
+  struct mt_ptp_shm_page page_;
+};
+
+TEST_F(PtpShmTreeTest, OpenMapsBar2OfTheIvshmemDevice) {
+  struct mt_ptp_shm_page other = page_;
+  other.ptp_ns = kPtpNs + 1;
+  ASSERT_EQ(ut_ptp_shm_tree_add("0000:00:04.0", 0x8086, kIvshmem, &other), 0);
+  ASSERT_EQ(ut_ptp_shm_tree_add("0000:00:05.0", kRedHat, kIvshmem, &page_), 0);
+
+  struct mt_ptp_shm_ctx* shm = mt_ptp_shm_open();
+  ASSERT_NE(shm, nullptr);
+  struct mt_ptp_shm_page snap;
+  ASSERT_TRUE(mt_ptp_shm_snapshot(shm, &snap));
+  EXPECT_EQ(snap.ptp_ns, kPtpNs);
+  EXPECT_GE(mt_ptp_shm_now(shm), kPtpNs);
+  mt_ptp_shm_close(shm);
+}
+
+TEST_F(PtpShmTreeTest, OpenSkipsAnIvshmemDeviceWithNoValidPage) {
+  struct mt_ptp_shm_page bad = page_;
+  bad.magic = 0;
+  ASSERT_EQ(ut_ptp_shm_tree_add("0000:00:04.0", kRedHat, kIvshmem, &bad), 0);
+  ASSERT_EQ(ut_ptp_shm_tree_add("0000:00:05.0", kRedHat, kIvshmem, nullptr), 0);
+  EXPECT_EQ(mt_ptp_shm_open(), nullptr);
+}
+
+class PtpShmInitTest : public PtpShmTreeTest {
+ protected:
+  void SetUp() override {
+    PtpShmTreeTest::SetUp();
+    ASSERT_EQ(ut_ptp_init(), 0);
+    ctx_ = ut_ptp_create();
+    ASSERT_NE(ctx_, nullptr);
+  }
+  void TearDown() override {
+    ut_ptp_uinit(ctx_);
+    ut_ptp_destroy(ctx_);
+    PtpShmTreeTest::TearDown();
+  }
+  void AddDevice() {
+    ASSERT_EQ(ut_ptp_shm_tree_add("0000:00:05.0", kRedHat, kIvshmem, &page_), 0);
+  }
+  std::string StatLog() {
+    ut_ptp_log_start();
+    ut_ptp_stat_dump(ctx_);
+    ut_ptp_log_stop();
+    return ut_ptp_log_text();
+  }
+  ut_ptp_ctx* ctx_ = nullptr;
+};
+
+TEST_F(PtpShmInitTest, ThePortTakesThePtpTimeOfThePage) {
+  page_.locked = 1;
+  page_.utc_offset = 37;
+  AddDevice();
+  ASSERT_EQ(ut_ptp_shm_init(ctx_), 0);
+  EXPECT_TRUE(ut_ptp_master_initialized(ctx_));
+  EXPECT_TRUE(ut_ptp_locked(ctx_));
+  uint64_t now = ut_ptp_time(ctx_);
+  EXPECT_GE(now, kPtpNs);
+  EXPECT_LT(now, kPtpNs + 1000000000ull);
+  EXPECT_EQ(ut_ptp_wait_stable(ctx_), 0);
+}
+
+TEST_F(PtpShmInitTest, NoDeviceFailsTheInit) {
+  EXPECT_EQ(ut_ptp_shm_init(ctx_), -ENODEV);
+  EXPECT_FALSE(ut_ptp_has_shm(ctx_));
+}
+
+TEST_F(PtpShmInitTest, AnotherTimeSourceFailsTheInit) {
+  AddDevice();
+  ut_ptp_set_flags(ctx_, MTL_FLAG_PTP_SHM | MTL_FLAG_PTP_SOURCE_TSC);
+  EXPECT_EQ(ut_ptp_shm_init(ctx_), -EINVAL);
+  EXPECT_FALSE(ut_ptp_has_shm(ctx_));
+}
+
+TEST_F(PtpShmInitTest, ThePortParsesNoPtpMessage) {
+  AddDevice();
+  ASSERT_EQ(ut_ptp_shm_init(ctx_), 0);
+  uint8_t follow_up[44] = {0};
+  follow_up[0] = 8; /* follow_up */
+  follow_up[1] = 2;
+  for (int i = 34; i < 44; i++) follow_up[i] = 1;
+  ut_ptp_set_tx_pool(ctx_);
+  ut_ptp_set_t2_sequence_id(ctx_, 0);
+  EXPECT_EQ(ut_ptp_parse(ctx_, follow_up, sizeof(follow_up)), 0);
+  EXPECT_EQ(ut_ptp_t1(ctx_), 0u);
+}
+
+TEST_F(PtpShmInitTest, UinitClosesThePage) {
+  AddDevice();
+  ASSERT_EQ(ut_ptp_shm_init(ctx_), 0);
+  ut_ptp_uinit(ctx_);
+  EXPECT_FALSE(ut_ptp_has_shm(ctx_));
+}
+
+TEST_F(PtpShmInitTest, StatGivesThePageValues) {
+  page_.locked = 1;
+  page_.gm_offset_ns = -12;
+  page_.path_delay_ns = 1417;
+  AddDevice();
+  ASSERT_EQ(ut_ptp_shm_init(ctx_), 0);
+  std::string log = StatLog();
+  EXPECT_NE(log.find("gm_offset -12, path_delay 1417"), std::string::npos) << log;
+  EXPECT_EQ(log.find("cnt"), std::string::npos) << log;
+  EXPECT_TRUE(ut_ptp_locked(ctx_));
+}
+
+TEST_F(PtpShmInitTest, StatClearsLockedOnAStalePage) {
+  page_.locked = 1;
+  page_.guest_tsc -= (uint64_t)(2e9 / page_.ns_per_tsc); /* 2 s old */
+  AddDevice();
+  ASSERT_EQ(ut_ptp_shm_init(ctx_), 0);
+  ASSERT_TRUE(ut_ptp_locked(ctx_));
+  std::string log = StatLog();
+  EXPECT_NE(log.find("ms old"), std::string::npos) << log;
+  EXPECT_FALSE(ut_ptp_locked(ctx_));
+}
+
+}  // namespace

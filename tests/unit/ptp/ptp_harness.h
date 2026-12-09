@@ -92,6 +92,13 @@ void ut_ptp_set_tx_pool(ut_ptp_ctx* ctx);
 int ut_ptp_tx_bursts(void);
 void ut_ptp_run_delay_req_task(ut_ptp_ctx* ctx);
 void ut_ptp_result_reset(ut_ptp_ctx* ctx);
+void ut_ptp_set_flags(ut_ptp_ctx* ctx, uint64_t flags);
+/* The static ptp_shm_init() and ptp_uinit() of MTL_FLAG_PTP_SHM; the time of the port. */
+int ut_ptp_shm_init(ut_ptp_ctx* ctx);
+void ut_ptp_uinit(ut_ptp_ctx* ctx);
+bool ut_ptp_has_shm(const ut_ptp_ctx* ctx);
+uint64_t ut_ptp_time(ut_ptp_ctx* ctx);
+int ut_ptp_wait_stable(ut_ptp_ctx* ctx);
 /* Run the static single-owner completion attempt for the current cycle. */
 void ut_ptp_try_complete_result(ut_ptp_ctx* ctx);
 /* Run the static ptp_parse_result() on the current t1..t4; its return value. */
