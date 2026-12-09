@@ -149,6 +149,20 @@ Reading from a yuv stream from a local file and sending a ST 2110-20 10-bit YUV4
 ffmpeg -stream_loop -1 -video_size 1920x1080 -f rawvideo -pix_fmt yuv422p10le -i yuv422p10le_1080p.yuv -filter:v fps=59.94 -p_port 0000:af:01.1 -p_sip 192.168.96.3 -p_tx_ip 239.168.85.20 -udp_port 20000 -payload_type 96 -f mtl_st20p -
 ```
 
+Each input and output has the device options of RxTxApp with the same name.
+Give the same values to each input and output of one process:
+
+1. `-sch_session_quota N`: N 1080p59.94 streams for each scheduler CPU, for
+   example 60 for 15 2160p29.97 streams on one CPU. 0 uses the MTL default.
+1. `-dedicated_sys_lcore 1`: the MTL system tasks get a CPU of their own.
+1. `-rxtx_simd_512 1`: DPDK uses 512-bit SIMD for the NIC bursts.
+1. `-nb_tx_desc N`, `-nb_rx_desc N`: the descriptors of each NIC queue. 0 uses
+   the MTL default.
+
+The st20p output also has `-tx_copy_once 1`: it copies a frame into each frame
+buffer once, and after that it sends the same buffers again. Use it only for a
+test with a looped source.
+
 ### 2.2.1 Additional NIC port options (multi-BDF)
 
 The TX path can load more NICs than the primary and the redundant port. Use these options:

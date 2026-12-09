@@ -141,6 +141,13 @@ static int mtl_dev_build_params(AVFormatContext* ctx, const struct StDevArgs* ar
     p->lcores = args->lcores;
   }
   if (args->dma_auto) p->flags |= MTL_FLAG_DMA_AUTO;
+  if (args->dedicated_sys_lcore) p->flags |= MTL_FLAG_DEDICATED_SYS_LCORE;
+  if (args->rxtx_simd_512) p->flags |= MTL_FLAG_RXTX_SIMD_512;
+  if (args->sch_session_quota)
+    p->data_quota_mbs_per_sch =
+        args->sch_session_quota * st20_1080p59_yuv422_10bit_bandwidth_mps();
+  p->nb_tx_desc = args->nb_tx_desc;
+  p->nb_rx_desc = args->nb_rx_desc;
 
   if (args->dma_dev) {
     char devs[128] = {0};

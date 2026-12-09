@@ -99,6 +99,15 @@ enum st_fps st_frame_rate_to_st_fps(double framerate) {
   return ST_FPS_P59_94;
 }
 
+int st20_get_bandwidth_bps(int width, int height, enum st20_fmt fmt, enum st_fps fps,
+                           bool interlaced, uint64_t* bps) {
+  if ((width != 1920) || (height != 1080) || (fmt != ST20_FMT_YUV_422_10BIT) ||
+      (fps != ST_FPS_P59_94) || interlaced)
+    return -EINVAL;
+  *bps = (uint64_t)UT_FFMPEG_1080P59_MBPS * 1000 * 1000;
+  return 0;
+}
+
 void ut_ffmpeg_reset(void) {
   g_mtl_shared_handle = NULL;
   g_mtl_ref_cnt = 0;

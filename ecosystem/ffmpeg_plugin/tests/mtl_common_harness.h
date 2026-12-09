@@ -38,6 +38,8 @@ typedef struct AVOption {
 #define AV_LOG_WARNING 24
 #define AV_LOG_ERROR 16
 #define AVERROR(e) (-(e))
+/* The bandwidth of a 1080p59.94 YUV 4:2:2 10-bit stream in the stub of MTL */
+#define UT_FFMPEG_1080P59_MBPS 2589
 #define AV_OPT_TYPE_STRING 5
 #define AV_OPT_TYPE_INT 1
 #define AV_OPT_TYPE_BOOL 18

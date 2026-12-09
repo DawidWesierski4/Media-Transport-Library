@@ -1187,3 +1187,118 @@ TEST_F(FfmpegMtlCommonTest, OverlongLcoresRejectsBeforeMtlInit) {
   EXPECT_EQ(ut_ffmpeg_get(&args, &idx), nullptr);
   EXPECT_EQ(ut_ffmpeg_init_calls(), 0);
 }
+
+struct DevTuningOption {
+  const char* name;
+  size_t offset;
+  int type;
+  double max;
+};
+
+static const DevTuningOption kDevTuningOptions[] = {
+    {"sch_session_quota", offsetof(FfmpegOptionContext, devArgs.sch_session_quota),
+     AV_OPT_TYPE_INT, 99},
+    {"dedicated_sys_lcore", offsetof(FfmpegOptionContext, devArgs.dedicated_sys_lcore),
+     AV_OPT_TYPE_BOOL, 1},
+    {"rxtx_simd_512", offsetof(FfmpegOptionContext, devArgs.rxtx_simd_512),
+     AV_OPT_TYPE_BOOL, 1},
+    {"nb_tx_desc", offsetof(FfmpegOptionContext, devArgs.nb_tx_desc), AV_OPT_TYPE_INT,
+     UINT16_MAX},
+    {"nb_rx_desc", offsetof(FfmpegOptionContext, devArgs.nb_rx_desc), AV_OPT_TYPE_INT,
+     UINT16_MAX},
+};
+
+TEST_F(FfmpegMtlCommonTest, TuningOptionsTargetBothDeviceDirections) {
+  for (const AVOption* options : {kTxOptions, kRxOptions}) {
+    size_t count =
+        options == kTxOptions ? ut_ffmpeg_tx_options_cnt : ut_ffmpeg_rx_options_cnt;
+    int expected_flags =
+        options == kTxOptions ? kEncodingOptionFlag : kDecodingOptionFlag;
+    for (const DevTuningOption& expected : kDevTuningOptions) {
+      const AVOption* option = nullptr;
+      for (size_t i = 0; i < count; i++) {
+        if (!strcmp(options[i].name, expected.name)) option = &options[i];
+      }
+      ASSERT_NE(option, nullptr) << expected.name;
+      EXPECT_EQ(option->offset, static_cast<int>(expected.offset)) << expected.name;
+      EXPECT_EQ(option->type, expected.type) << expected.name;
+      EXPECT_EQ(option->default_val.i64, 0) << expected.name;
+      EXPECT_EQ(option->min, 0) << expected.name;
+      EXPECT_EQ(option->max, expected.max) << expected.name;
+      EXPECT_EQ(option->flags, expected_flags) << expected.name;
+    }
+  }
+}
+
+/* The unit of sch_session_quota is one 1080p59.94 stream, as in RxTxApp */
+TEST_F(FfmpegMtlCommonTest, SchSessionQuotaCountsIn1080p59Streams) {
+  StDevArgs args = {};
+  args.sch_session_quota = 60;
+  int idx = -1;
+  mtl_handle handle = ut_ffmpeg_get(&args, &idx);
+  ASSERT_NE(handle, nullptr);
+  EXPECT_EQ(ut_ffmpeg_last_init_params()->data_quota_mbs_per_sch,
+            60u * UT_FFMPEG_1080P59_MBPS);
+  ASSERT_EQ(ut_ffmpeg_put(handle), 0);
+}
+
+TEST_F(FfmpegMtlCommonTest, TuningOptionsGoToTheInitParams) {
+  StDevArgs args = {};
+  args.dedicated_sys_lcore = 1;
+  args.rxtx_simd_512 = 1;
+  args.nb_tx_desc = 1024;
+  args.nb_rx_desc = 4096;
+  int idx = -1;
+  mtl_handle handle = ut_ffmpeg_get(&args, &idx);
+  ASSERT_NE(handle, nullptr);
+  const mtl_init_params* params = ut_ffmpeg_last_init_params();
+  EXPECT_TRUE(params->flags & MTL_FLAG_DEDICATED_SYS_LCORE);
+  EXPECT_TRUE(params->flags & MTL_FLAG_RXTX_SIMD_512);
+  EXPECT_EQ(params->nb_tx_desc, 1024);
+  EXPECT_EQ(params->nb_rx_desc, 4096);
+  ASSERT_EQ(ut_ffmpeg_put(handle), 0);
+}
+
+TEST_F(FfmpegMtlCommonTest, NoTuningOptionsLeaveTheLibDefaults) {
+  StDevArgs args = {};
+  int idx = -1;
+  mtl_handle handle = ut_ffmpeg_get(&args, &idx);
+  ASSERT_NE(handle, nullptr);
+  const mtl_init_params* params = ut_ffmpeg_last_init_params();
+  EXPECT_FALSE(params->flags & MTL_FLAG_DEDICATED_SYS_LCORE);
+  EXPECT_FALSE(params->flags & MTL_FLAG_RXTX_SIMD_512);
+  EXPECT_EQ(params->data_quota_mbs_per_sch, 0u);
+  EXPECT_EQ(params->nb_tx_desc, 0);
+  EXPECT_EQ(params->nb_rx_desc, 0);
+  ASSERT_EQ(ut_ffmpeg_put(handle), 0);
+}
+
+TEST_F(FfmpegMtlCommonTest, SharedHandleRejectsDifferentTuning) {
+  void (*const changes[])(StDevArgs*) = {
+      [](StDevArgs* a) { a->sch_session_quota = 30; },
+      [](StDevArgs* a) { a->dedicated_sys_lcore = 0; },
+      [](StDevArgs* a) { a->rxtx_simd_512 = 0; },
+      [](StDevArgs* a) { a->nb_tx_desc = 2048; },
+      [](StDevArgs* a) { a->nb_rx_desc = 2048; },
+  };
+  StDevArgs first = {};
+  first.sch_session_quota = 60;
+  first.dedicated_sys_lcore = 1;
+  first.rxtx_simd_512 = 1;
+  first.nb_tx_desc = 1024;
+  first.nb_rx_desc = 4096;
+  int idx = -1;
+  mtl_handle handle = ut_ffmpeg_get(&first, &idx);
+  ASSERT_NE(handle, nullptr);
+
+  StDevArgs same = first;
+  EXPECT_EQ(ut_ffmpeg_get(&same, &idx), handle);
+  for (size_t i = 0; i < MTL_ARRAY_SIZE(changes); i++) {
+    StDevArgs different = first;
+    changes[i](&different);
+    EXPECT_EQ(ut_ffmpeg_get(&different, &idx), nullptr) << i;
+  }
+  EXPECT_EQ(ut_ffmpeg_put(handle), 0);
+  EXPECT_EQ(ut_ffmpeg_put(handle), 0);
+  EXPECT_EQ(ut_ffmpeg_uninit_calls(), 1);
+}

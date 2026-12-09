@@ -96,6 +96,46 @@
        AV_OPT_TYPE_STRING,                                                                 \
        {.str = NULL},                                                                      \
        .flags = DEC},                                                                      \
+      {"sch_session_quota",                                                                \
+       "1080p59.94 streams per mtl scheduler, 0 for the lib default",                      \
+       OFFSET(devArgs.sch_session_quota),                                                  \
+       AV_OPT_TYPE_INT,                                                                    \
+       {.i64 = 0},                                                                         \
+       0,                                                                                  \
+       99,                                                                                 \
+       DEC},                                                                               \
+      {"dedicated_sys_lcore",                                                              \
+       "run the mtl system tasks on a CPU of their own",                                   \
+       OFFSET(devArgs.dedicated_sys_lcore),                                                \
+       AV_OPT_TYPE_BOOL,                                                                   \
+       {.i64 = 0},                                                                         \
+       0,                                                                                  \
+       1,                                                                                  \
+       DEC},                                                                               \
+      {"rxtx_simd_512",                                                                    \
+       "let DPDK use 512-bit SIMD for the NIC bursts",                                     \
+       OFFSET(devArgs.rxtx_simd_512),                                                      \
+       AV_OPT_TYPE_BOOL,                                                                   \
+       {.i64 = 0},                                                                         \
+       0,                                                                                  \
+       1,                                                                                  \
+       DEC},                                                                               \
+      {"nb_tx_desc",                                                                       \
+       "descriptors of each NIC tx queue, 0 for the lib default",                          \
+       OFFSET(devArgs.nb_tx_desc),                                                         \
+       AV_OPT_TYPE_INT,                                                                    \
+       {.i64 = 0},                                                                         \
+       0,                                                                                  \
+       UINT16_MAX,                                                                         \
+       DEC},                                                                               \
+      {"nb_rx_desc",                                                                       \
+       "descriptors of each NIC rx queue, 0 for the lib default",                          \
+       OFFSET(devArgs.nb_rx_desc),                                                         \
+       AV_OPT_TYPE_INT,                                                                    \
+       {.i64 = 0},                                                                         \
+       0,                                                                                  \
+       UINT16_MAX,                                                                         \
+       DEC},                                                                               \
       {"r_port",           "mtl r port",  OFFSET(devArgs.port[MTL_PORT_R]),                \
        AV_OPT_TYPE_STRING, {.str = NULL}, .flags = DEC},                                   \
       {"p_sip",       "mtl local ip", OFFSET(devArgs.sip[MTL_PORT_P]), AV_OPT_TYPE_STRING, \
@@ -386,6 +426,46 @@
        AV_OPT_TYPE_STRING,                                                                 \
        {.str = NULL},                                                                      \
        .flags = ENC},                                                                      \
+      {"sch_session_quota",                                                                \
+       "1080p59.94 streams per mtl scheduler, 0 for the lib default",                      \
+       OFFSET(devArgs.sch_session_quota),                                                  \
+       AV_OPT_TYPE_INT,                                                                    \
+       {.i64 = 0},                                                                         \
+       0,                                                                                  \
+       99,                                                                                 \
+       ENC},                                                                               \
+      {"dedicated_sys_lcore",                                                              \
+       "run the mtl system tasks on a CPU of their own",                                   \
+       OFFSET(devArgs.dedicated_sys_lcore),                                                \
+       AV_OPT_TYPE_BOOL,                                                                   \
+       {.i64 = 0},                                                                         \
+       0,                                                                                  \
+       1,                                                                                  \
+       ENC},                                                                               \
+      {"rxtx_simd_512",                                                                    \
+       "let DPDK use 512-bit SIMD for the NIC bursts",                                     \
+       OFFSET(devArgs.rxtx_simd_512),                                                      \
+       AV_OPT_TYPE_BOOL,                                                                   \
+       {.i64 = 0},                                                                         \
+       0,                                                                                  \
+       1,                                                                                  \
+       ENC},                                                                               \
+      {"nb_tx_desc",                                                                       \
+       "descriptors of each NIC tx queue, 0 for the lib default",                          \
+       OFFSET(devArgs.nb_tx_desc),                                                         \
+       AV_OPT_TYPE_INT,                                                                    \
+       {.i64 = 0},                                                                         \
+       0,                                                                                  \
+       UINT16_MAX,                                                                         \
+       ENC},                                                                               \
+      {"nb_rx_desc",                                                                       \
+       "descriptors of each NIC rx queue, 0 for the lib default",                          \
+       OFFSET(devArgs.nb_rx_desc),                                                         \
+       AV_OPT_TYPE_INT,                                                                    \
+       {.i64 = 0},                                                                         \
+       0,                                                                                  \
+       UINT16_MAX,                                                                         \
+       ENC},                                                                               \
       {"ptp_pi",                                                                           \
        "use PI controller for built-in PTP (PF only)",                                     \
        OFFSET(devArgs.ptp_pi),                                                             \
@@ -442,6 +522,12 @@ typedef struct StDevArgs {
   char* pacing_way;
   int ptp_pi;
   int ptp_unicast;
+  /* in 1080p59.94 streams, as the RxTxApp option of this name */
+  int sch_session_quota;
+  int dedicated_sys_lcore;
+  int rxtx_simd_512;
+  int nb_tx_desc;
+  int nb_rx_desc;
 } StDevArgs;
 
 typedef struct StTxSessionPortArgs {

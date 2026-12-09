@@ -38,6 +38,9 @@ typedef struct mtlSt20pMuxerContext {
 
   int64_t frame_counter;
   int frame_size;
+  int tx_copy_once;
+  void* copied_frames[8];
+  int copied_frames_cnt;
 } mtlSt20pMuxerContext;
 
 static int mtl_st20p_write_close(AVFormatContext* ctx) {
@@ -59,6 +62,16 @@ static int mtl_st20p_write_close(AVFormatContext* ctx) {
 
   info(ctx, "%s(%d), frame_counter %" PRId64 "\n", __func__, s->idx, s->frame_counter);
   return 0;
+}
+
+static bool mtl_st20p_copy_needed(mtlSt20pMuxerContext* s, void* addr) {
+  if (!s->tx_copy_once) return true;
+  for (int i = 0; i < s->copied_frames_cnt; i++) {
+    if (s->copied_frames[i] == addr) return false;
+  }
+  if (s->copied_frames_cnt < (int)MTL_ARRAY_SIZE(s->copied_frames))
+    s->copied_frames[s->copied_frames_cnt++] = addr;
+  return true;
 }
 
 static int mtl_st20p_write_header(AVFormatContext* ctx) {
@@ -193,7 +206,8 @@ static int mtl_st20p_write_packet(AVFormatContext* ctx, AVPacket* pkt) {
   dbg(ctx, "%s(%d), st20p_tx_get_frame: %p\n", __func__, s->idx, frame);
 
   /* todo: zero copy with external frame mode */
-  mtl_memcpy(frame->addr[0], pkt->data, s->frame_size);
+  if (mtl_st20p_copy_needed(s, frame->addr[0]))
+    mtl_memcpy(frame->addr[0], pkt->data, s->frame_size);
 
   st20p_tx_put_frame(s->tx_handle, frame);
   s->frame_counter++;
@@ -215,6 +229,14 @@ static const AVOption mtl_st20p_tx_options[] = {
      {.i64 = 3},
      3,
      8,
+     ENC},
+    {"tx_copy_once",
+     "copy a packet into each frame buffer once, then send the buffers again",
+     OFFSET(tx_copy_once),
+     AV_OPT_TYPE_BOOL,
+     {.i64 = 0},
+     0,
+     1,
      ENC},
     {NULL},
 };
