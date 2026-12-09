@@ -184,6 +184,7 @@ steps of the VM guide.
 | --- | --- |
 | Setup tells "Secure Boot is on" | Turn off Secure Boot, then run setup again. |
 | Setup shows no driver task | No EWDK found. Put the EWDK ISO in Downloads, then open **Start > MTL > MTL install drivers**. |
+| `install_drivers.log`: "not on NetUIO: <PCI address> <device>" | Windows did not give NetUIO to that device. Open **Start > MTL > MTL install drivers** again. If the device stays, see its state in Device Manager. |
 | MTL test: "The test needs two NetUIO ports" | Give NetUIO the device ID of each port (run setup again), or connect the second PF. |
 | "MTL status": `build` is `error` | See `C:\ProgramData\MTL\drivers\build.log`. |
 | "MTL status": a port is not `OK` after the restart | Test signing is off (the `testsign` item), or Secure Boot is on. |

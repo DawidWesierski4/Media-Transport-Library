@@ -135,19 +135,21 @@ function Test-Built {
     return (Test-Path $Devcon)
 }
 
+# The PCI address of a device, or '' when it is not a PCI device.
+function Get-PciAddress([string]$instanceId) {
+    $bus = (Get-PnpDeviceProperty -InstanceId $instanceId -KeyName DEVPKEY_Device_BusNumber -ErrorAction SilentlyContinue).Data
+    $adr = (Get-PnpDeviceProperty -InstanceId $instanceId -KeyName DEVPKEY_Device_Address -ErrorAction SilentlyContinue).Data
+    if ($instanceId -notlike 'PCI\*' -or $null -eq $bus -or $null -eq $adr) { return '' }
+    return '0000:{0:x2}:{1:x2}.{2:x}' -f $bus, ($adr -shr 16), ($adr -band 0xffff)
+}
+
 # The present devices that use a driver service, with their PCI address.
 function Get-ServiceDevices([string]$service) {
     Get-PnpDevice -PresentOnly -ErrorAction SilentlyContinue | ForEach-Object {
         $key = "HKLM:\SYSTEM\CurrentControlSet\Enum\$($_.InstanceId)"
         $svc = (Get-ItemProperty -Path $key -Name Service -ErrorAction SilentlyContinue).Service
         if ($svc -eq $service) {
-            $bus = (Get-PnpDeviceProperty -InstanceId $_.InstanceId -KeyName DEVPKEY_Device_BusNumber -ErrorAction SilentlyContinue).Data
-            $adr = (Get-PnpDeviceProperty -InstanceId $_.InstanceId -KeyName DEVPKEY_Device_Address -ErrorAction SilentlyContinue).Data
-            $pci = ''
-            if ($_.InstanceId -like 'PCI\*' -and $null -ne $bus -and $null -ne $adr) {
-                $pci = '0000:{0:x2}:{1:x2}.{2:x}' -f $bus, ($adr -shr 16), ($adr -band 0xffff)
-            }
-            [pscustomobject]@{ Id = $_.InstanceId; Status = $_.Status; Pci = $pci }
+            [pscustomobject]@{ Id = $_.InstanceId; Status = $_.Status; Pci = (Get-PciAddress $_.InstanceId) }
         }
     }
 }
@@ -344,7 +346,24 @@ function Item-Netuio([string]$act, $state) {
             foreach ($id in $ids) {
                 if ((Get-HwidDevices $id).Count) { if ((Invoke-Devcon @('update', $inf, $id)) -eq 1) { $restart = $true } }
             }
+            # devcon can end with 0 and bind nothing: try each device once more by its own ID.
             $now = @(Get-ServiceDevices 'netuio')
+            $why = @{}
+            foreach ($d in @($want | Where-Object { $now.Id -notcontains $_.InstanceId })) {
+                $hw = @((Get-PnpDeviceProperty -InstanceId $d.InstanceId -KeyName DEVPKEY_Device_HardwareIds -ErrorAction SilentlyContinue).Data)
+                if (-not $hw.Count -or -not $hw[0]) { $why[$d.InstanceId] = 'no hardware ID'; continue }
+                try { if ((Invoke-Devcon @('update', $inf, $hw[0])) -eq 1) { $restart = $true } }
+                catch { $why[$d.InstanceId] = $_.Exception.Message }
+            }
+            $now = @(Get-ServiceDevices 'netuio')
+            $left = @($want | Where-Object { $now.Id -notcontains $_.InstanceId })
+            if ($left.Count) {
+                $names = ($left | ForEach-Object {
+                        $detail = if ($why.ContainsKey($_.InstanceId)) { " ($($why[$_.InstanceId]))" } else { '' }
+                        "$(Get-PciAddress $_.InstanceId) $($_.InstanceId)$detail"
+                    }) -join ', '
+                return Result 'netuio' 'error' "not on NetUIO: $names; ports: $(Format-NetuioDevices $now)"
+            }
             $list = Format-NetuioDevices $now
             if (-not $now.Count) { return Result 'netuio' 'set' "driver in the store; no device of $($ids -join ' ') now" }
             if ($restart -or @($now | Where-Object { $_.Status -ne 'OK' }).Count) { return Result 'netuio' 'restart' "ports: $list" }
