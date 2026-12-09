@@ -70,6 +70,10 @@ dpdk_cflags="$(pkg-config --cflags libdpdk)" || die "no libdpdk.pc: build and in
 case " $dpdk_cflags " in
 *" -march=native "*) die "DPDK is built for this CPU (-march=native): build it with meson setup -Dplatform=generic" ;;
 esac
+# A host with more CPUs than RTE_MAX_LCORE gets only that many: 256 as the CI.
+dpdk_config="$(pkg-config --variable=includedir libdpdk)/rte_build_config.h"
+max_lcore="$(sed -n 's/^#define RTE_MAX_LCORE \([0-9]*\).*/\1/p' "$dpdk_config" 2>/dev/null)"
+[ "${max_lcore:-0}" -ge 256 ] || die "DPDK has RTE_MAX_LCORE ${max_lcore:-unknown}: build it with meson setup -Dmax_lcores=256"
 for f in bin/libmtl.dll bin/RxTxApp.exe lib/libmtl.dll.a lib/pkgconfig/mtl.pc include/mtl/mtl_api.h; do
 	[ -f "$prefix/$f" ] || die "no $prefix/$f: run ./build.sh release first"
 done

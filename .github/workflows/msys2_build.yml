@@ -56,6 +56,9 @@ jobs:
     if: needs.changes.outputs.msys2_build == 'true'
     runs-on: windows-latest
     timeout-minutes: 120
+    env:
+      # the DPDK of the installer uses this many CPUs at most, as doc/platforms/build_WIN.md
+      DPDK_MAX_LCORES: 256
     strategy:
       fail-fast: false
       matrix:
@@ -132,7 +135,7 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: dpdk
-          key: dpdk-${{ matrix.dpdk }}-${{ matrix.sys }}-${{ steps.hash-patches.outputs.hash }}
+          key: dpdk-${{ matrix.dpdk }}-${{ matrix.sys }}-lcores${{ env.DPDK_MAX_LCORES }}-${{ steps.hash-patches.outputs.hash }}
 
       - name: Checkout DPDK code
         if: ${{ steps.cache-dpdk.outputs.cache-hit != 'true' }}
@@ -152,7 +155,7 @@ jobs:
         if: ${{ steps.cache-dpdk.outputs.cache-hit != 'true' }}
         working-directory: dpdk
         run: |
-          meson setup build -Dplatform=generic
+          meson setup build -Dplatform=generic -Dmax_lcores="$DPDK_MAX_LCORES"
           meson install -C build
 
       - name: Install cached DPDK
