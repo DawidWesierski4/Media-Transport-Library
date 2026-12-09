@@ -16,6 +16,12 @@
       <div class="sub" id="sub">SMPTE ST 2110-20 · uncompressed UHD over Intel® Ethernet</div>
     </div>
   </div>
+  <nav class="tabs">
+    <button data-view="wall" class="on">Live wall</button>
+    <button data-view="pipe">Pipeline</button>
+    <button data-view="flows">Packet flows</button>
+    <button id="tab-auto" title="Change the view each 20 s">auto</button>
+  </nav>
   <div class="clock">
     <div class="clock-label">PTP time (TAI, grandmaster)</div>
     <div class="clock-val" id="ptpclock">--:--:--.---</div>
@@ -54,7 +60,7 @@
   </div>
 </section>
 
-<main class="grid">
+<main class="grid view" id="view-wall">
   <section class="wall" id="wall"></section>
   <aside class="side">
     <div class="card">
@@ -79,11 +85,46 @@
     </div>
   </aside>
 </main>
+
+<main class="view pipe" id="view-pipe" hidden>
+  <div class="card pipe-card">
+    <div class="card-h">End-to-end pipeline · where the video goes <span class="legend"><span class="sw s1"></span>TX path <span class="sw s2"></span>RX path <span class="sw s3"></span>wire copy <span class="sw s4 dash"></span>PTP</span></div>
+    <svg id="pipe-svg" viewBox="0 0 1600 640" preserveAspectRatio="xMidYMid meet"></svg>
+  </div>
+</main>
+
+<main class="view flows" id="view-flows" hidden>
+  <div class="card flow-card">
+    <div class="card-h">Packet flows · each stream from its TX VF through the E810 to its RX VF</div>
+    <svg id="flow-svg" viewBox="0 0 900 600" preserveAspectRatio="xMidYMid meet"></svg>
+  </div>
+  <div class="flow-side">
+    <div class="card">
+      <div class="card-h">Streams</div>
+      <table class="ftab"><thead><tr><th>#</th><th>Clip</th><th>Group:port</th><th>VF</th><th>TX fps</th><th>RX fps</th><th>Gb/s</th><th>µs</th><th></th></tr></thead><tbody id="flow-rows"></tbody></table>
+    </div>
+    <div class="card">
+      <div class="card-h">One packet on the wire (ST 2110-20, 1326 bytes)</div>
+      <div class="pa">
+        <div class="pa-seg eth" style="flex:17"><b>Ethernet</b><span>14 B</span></div>
+        <div class="pa-seg vlan" style="flex:17"><b>802.1Q</b><span>VLAN 151</span></div>
+        <div class="pa-seg ip" style="flex:24"><b>IPv4</b><span>→ 239.151.2.N</span></div>
+        <div class="pa-seg udp" style="flex:16"><b>UDP</b><span>20000+N</span></div>
+        <div class="pa-seg rtp" style="flex:20"><b>RTP</b><span>PT 112 · 90 kHz</span></div>
+        <div class="pa-seg srd" style="flex:17"><b>2110-20</b><span>line, offset</span></div>
+        <div class="pa-seg pay" style="flex:80"><b>Pixel data 1260 B</b><span>504 pixels · YCbCr 4:2:2 10-bit (RFC 4175 pgroups)</span></div>
+      </div>
+      <div class="pa-total" id="pa-total"></div>
+      <div class="pa-note">MTL builds each packet on its one TX core and paces it with the NIC rate limit (ST 2110-21 gapped). The E810 tags VLAN 151 and copies each multicast group to the RX VF inside the NIC, and to the uplink for the groups that the switch has a join for.</div>
+    </div>
+  </div>
+</main>
 <footer class="foot">
   <span id="foot-l">FFmpeg + MTL st20p · RL pacing · VLAN 151</span>
   <span id="foot-r"></span>
 </footer>
 <div id="tip" class="tip"></div>
 <script src="app.js"></script>
+<script src="views.js"></script>
 </body>
 </html>

@@ -86,3 +86,65 @@ h1 .on { color: var(--text-secondary); font-weight: 400; }
 .foot { display: flex; justify-content: space-between; padding: 6px 22px 10px; color: var(--text-secondary); font-size: 11px; }
 .tip { position: fixed; pointer-events: none; background: #000d; border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px;
   font-size: 11px; display: none; font-variant-numeric: tabular-nums; z-index: 10; }
+
+/* ---- tabs and views ---- */
+.tabs { display: flex; gap: 4px; background: var(--surface-1); border: 1px solid var(--line); border-radius: 8px; padding: 3px; }
+.tabs button { background: transparent; color: var(--text-secondary); border: 0; border-radius: 6px; padding: 7px 14px; font: inherit; font-size: 13px; cursor: pointer; }
+.tabs button.on { background: var(--accent); color: #fff; }
+.tabs #tab-auto { font-size: 11px; padding: 7px 10px; }
+.view[hidden] { display: none !important; }
+.view.pipe, .view.flows { flex: 1; min-height: 0; padding: 0 22px 8px; display: flex; gap: 12px; }
+.pipe-card { flex: 1; display: flex; flex-direction: column; min-height: 0; }
+.pipe-card svg, .flow-card svg { flex: 1; width: 100%; min-height: 0; }
+.sw.s3 { background: #00a888; } .sw.s4 { background: #9887ef; } .sw.dash { background: repeating-linear-gradient(90deg, #9887ef 0 4px, transparent 4px 7px); }
+
+/* pipeline SVG */
+.pz { fill: rgba(255,255,255,0.015); stroke: #2f3440; stroke-width: 1.5; stroke-dasharray: 6 5; }
+.pz-t { fill: #7fb6f5; font-size: 15px; font-weight: 700; letter-spacing: 1.2px; }
+.pz-s { fill: var(--text-secondary); font-size: 12px; }
+.pn rect { fill: #1b1e24; stroke: #3a3f4b; stroke-width: 1.5; }
+.pn.core rect { stroke: #338ced; stroke-width: 2.5; filter: drop-shadow(0 0 8px rgba(51,140,237,.45)); }
+.pn.vf rect, .pn.nic rect { fill: #182230; stroke: #4b6a91; }
+.pn.dsa rect { stroke: #e76624; stroke-width: 2; filter: drop-shadow(0 0 6px rgba(231,102,36,.4)); }
+.pn.ptp rect { stroke: #9887ef; stroke-width: 2; }
+.pn.cap rect { stroke: #00a888; }
+.pn.good rect { stroke: #0aac23; stroke-width: 2.5; }
+.pn.bad rect { stroke: #dc3c3d; stroke-width: 2.5; }
+.pn-t { fill: var(--text-primary); font-size: 15px; font-weight: 650; text-anchor: middle; }
+.pn-s { fill: var(--text-secondary); font-size: 11.5px; text-anchor: middle; }
+.pn-m { fill: var(--text-primary); font-size: 13px; font-weight: 600; text-anchor: middle; font-variant-numeric: tabular-nums; }
+.pn-m2 { fill: var(--text-secondary); font-size: 11.5px; text-anchor: middle; font-variant-numeric: tabular-nums; }
+.pe { fill: none; stroke-width: 2.5; opacity: .85; }
+.pe.dashed { stroke-dasharray: 6 5; stroke-width: 2; animation: dash 1.2s linear infinite; }
+@keyframes dash { to { stroke-dashoffset: -22; } }
+.pk { opacity: .95; }
+.pl { font-size: 12.5px; text-anchor: middle; font-variant-numeric: tabular-nums; }
+.pl.big { font-size: 20px; font-weight: 700; }
+.pl.left { text-anchor: start; }
+svg.idle .pk { display: none; }
+svg.idle .pe { opacity: .3; }
+
+/* flows */
+.flow-card { flex: 1.15; display: flex; flex-direction: column; min-height: 0; }
+.flow-side { flex: 1; display: flex; flex-direction: column; gap: 8px; min-height: 0; overflow: hidden; }
+.fh { fill: #7fb6f5; font-size: 13px; font-weight: 700; letter-spacing: 1px; text-anchor: middle; }
+.fvf rect { fill: #182230; stroke: #4b6a91; stroke-width: 1.5; }
+.fvf text { fill: var(--text-primary); font-size: 14px; font-weight: 650; text-anchor: middle; }
+.fvf .fs { fill: var(--text-secondary); font-size: 12px; font-weight: 400; font-variant-numeric: tabular-nums; }
+.fl { fill: none; stroke-width: 1.6; opacity: .55; }
+.flane { fill: #1b1e24; stroke-width: 1.2; }
+.fn { fill: var(--text-secondary); font-size: 12px; }
+.fg { fill: var(--text-primary); font-size: 12.5px; font-family: "Cascadia Mono", Consolas, monospace; }
+.fr { fill: var(--text-primary); font-size: 12px; text-anchor: end; font-variant-numeric: tabular-nums; }
+.ftab { width: 100%; border-collapse: collapse; font-size: 12px; font-variant-numeric: tabular-nums; margin-top: 4px; }
+.ftab th { color: var(--text-secondary); font-weight: 500; text-align: right; padding: 3px 5px; border-bottom: 1px solid var(--line); }
+.ftab td { text-align: right; padding: 3px 5px; border-bottom: 1px solid var(--grid); white-space: nowrap; }
+.ftab th:nth-child(2), .ftab td.tl { text-align: left; max-width: 190px; overflow: hidden; text-overflow: ellipsis; }
+.pa { display: flex; gap: 2px; margin-top: 10px; height: 62px; }
+.pa-seg { border-radius: 4px; padding: 6px 6px; display: flex; flex-direction: column; justify-content: center; min-width: 0; overflow: hidden; }
+.pa-seg b { font-size: 11.5px; white-space: nowrap; } .pa-seg span { font-size: 10.5px; opacity: .85; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pa-seg.eth { background: #2a3442; } .pa-seg.vlan { background: #3b3360; } .pa-seg.ip { background: #1f3f63; }
+.pa-seg.udp { background: #1d4d5c; } .pa-seg.rtp { background: #4a3a1f; } .pa-seg.srd { background: #5a2f1c; }
+.pa-seg.pay { background: linear-gradient(90deg, #1b4e8f, #338ced); }
+.pa-total { margin-top: 8px; font-size: 13px; font-variant-numeric: tabular-nums; }
+.pa-note { margin-top: 6px; font-size: 12px; color: var(--text-secondary); line-height: 1.45; }
