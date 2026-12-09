@@ -1860,3 +1860,73 @@ TEST_F(FfmpegMtlCommonTest, RxPtsWithNoEpochCountsFrames) {
   EXPECT_EQ(mtl_rx_pts(&last, 0, fps), 1);
   EXPECT_EQ(mtl_rx_pts(&last, 0, fps), 2);
 }
+
+TEST_F(FfmpegMtlCommonTest, RlBurstSizeOptionsOfBothPortsInBothDirections) {
+  const struct {
+    const char* name;
+    size_t offset;
+  } names[] = {
+      {"rl_burst_size", offsetof(FfmpegOptionContext, devArgs.rl_burst_size[MTL_PORT_P])},
+      {"r_rl_burst_size",
+       offsetof(FfmpegOptionContext, devArgs.rl_burst_size[MTL_PORT_R])},
+  };
+  for (const AVOption* options : {kTxOptions, kRxOptions}) {
+    size_t count =
+        options == kTxOptions ? ut_ffmpeg_tx_options_cnt : ut_ffmpeg_rx_options_cnt;
+    for (const auto& n : names) {
+      SCOPED_TRACE(n.name);
+      const AVOption* option = nullptr;
+      for (size_t i = 0; i < count; i++) {
+        if (!strcmp(options[i].name, n.name)) option = &options[i];
+      }
+      ASSERT_NE(option, nullptr);
+      EXPECT_EQ(option->offset, static_cast<int>(n.offset));
+      EXPECT_EQ(option->type, AV_OPT_TYPE_INT);
+      EXPECT_EQ(option->default_val.i64, 0);
+      EXPECT_EQ(option->min, 0);
+      EXPECT_EQ(option->max, 2096128); /* ICE_MAX_BURST_SIZE_ALLOWED */
+    }
+  }
+}
+
+TEST_F(FfmpegMtlCommonTest, RlBurstSizeGoesToItsPortOnly) {
+  StDevArgs args = {};
+  args.port[MTL_PORT_P] = const_cast<char*>("0000:01:00.0");
+  args.port[MTL_PORT_R] = const_cast<char*>("0000:01:01.0");
+  args.rl_burst_size[MTL_PORT_P] = 65536;
+  int idx = -1;
+  mtl_handle handle = ut_ffmpeg_get(&args, &idx);
+  ASSERT_NE(handle, nullptr);
+  const mtl_init_params* params = ut_ffmpeg_last_init_params();
+  EXPECT_EQ(params->port_params[0].rl_burst_size, 65536u);
+  EXPECT_EQ(params->port_params[1].rl_burst_size, 0u);
+
+  StDevArgs other = args;
+  other.rl_burst_size[MTL_PORT_P] = 0;
+  other.rl_burst_size[MTL_PORT_R] = 65536;
+  EXPECT_EQ(ut_ffmpeg_get(&other, &idx), nullptr);
+  ASSERT_EQ(ut_ffmpeg_put(handle), 0);
+}
+
+TEST_F(FfmpegMtlCommonTest, RlBurstSizeOutOfTheIceRangeFails) {
+  for (int burst : {63, 2096129, -1}) {
+    SCOPED_TRACE(burst);
+    ut_ffmpeg_reset();
+    StDevArgs args = {};
+    args.port[MTL_PORT_P] = const_cast<char*>("0000:01:00.0");
+    args.rl_burst_size[MTL_PORT_P] = burst;
+    int idx = -1;
+    EXPECT_EQ(ut_ffmpeg_get(&args, &idx), nullptr);
+  }
+  for (int burst : {64, 2096128}) {
+    SCOPED_TRACE(burst);
+    ut_ffmpeg_reset();
+    StDevArgs args = {};
+    args.port[MTL_PORT_P] = const_cast<char*>("0000:01:00.0");
+    args.rl_burst_size[MTL_PORT_P] = burst;
+    int idx = -1;
+    mtl_handle handle = ut_ffmpeg_get(&args, &idx);
+    ASSERT_NE(handle, nullptr);
+    ASSERT_EQ(ut_ffmpeg_put(handle), 0);
+  }
+}

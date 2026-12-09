@@ -236,8 +236,16 @@ static int mtl_dev_build_params(AVFormatContext* ctx, const struct StDevArgs* ar
         return AVERROR(EINVAL);
       }
     }
+    int burst = args->rl_burst_size[i];
+    if (burst &&
+        (burst < MTL_FFMPEG_RL_BURST_SIZE_MIN || burst > MTL_FFMPEG_RL_BURST_SIZE_MAX)) {
+      err(ctx, "%s, rl_burst_size %d on port %d is not 0 or %d to %d\n", __func__, burst,
+          i, MTL_FFMPEG_RL_BURST_SIZE_MIN, MTL_FFMPEG_RL_BURST_SIZE_MAX);
+      return AVERROR(EINVAL);
+    }
     p->tx_queues_cnt[port] = args->tx_queues_cnt[i];
     p->rx_queues_cnt[port] = args->rx_queues_cnt[i];
+    p->port_params[port].rl_burst_size = (uint32_t)burst;
     p->num_ports++;
   }
 
@@ -373,7 +381,8 @@ static bool mtl_dev_ports_loaded(const struct mtl_init_params* requested,
     if (memcmp(requested->sip_addr[i], active->sip_addr[j], MTL_IP_ADDR_LEN) ||
         (requested->pmd[i] != active->pmd[j]) ||
         (requested->tx_queues_cnt[i] != active->tx_queues_cnt[j]) ||
-        (requested->rx_queues_cnt[i] != active->rx_queues_cnt[j]))
+        (requested->rx_queues_cnt[i] != active->rx_queues_cnt[j]) ||
+        (requested->port_params[i].rl_burst_size != active->port_params[j].rl_burst_size))
       return false;
   }
   return true;
@@ -404,6 +413,8 @@ static bool mtl_dev_params_compatible(const struct mtl_init_params* requested,
          sizeof(active->tx_queues_cnt));
   memcpy(requested_resources.rx_queues_cnt, active->rx_queues_cnt,
          sizeof(active->rx_queues_cnt));
+  memcpy(requested_resources.port_params, active->port_params,
+         sizeof(active->port_params));
 
   requested_resources.flags &= ~MTL_FFMPEG_PTP_FLAGS;
   active_resources.flags &= ~MTL_FFMPEG_PTP_FLAGS;

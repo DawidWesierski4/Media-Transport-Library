@@ -186,6 +186,10 @@ Give the same values to each input and output of one process:
 1. `-video_migrate 0`: MTL keeps each video session on its first scheduler.
    With 1, the default, MTL can move a session to another scheduler when its
    scheduler is busy, for example in the first, slow pass of a `loop` filter.
+1. `-rl_burst_size N`, `-r_rl_burst_size N`: the burst size in bytes of the
+   rate limiter of the ice PF of `-p_port` or `-r_port`, 64 to 2096128. 0, the
+   default, keeps the NIC default. Give it only for an ice PF: the probe of a
+   VF fails with it.
 
 The st20p output also has `-tx_copy_once 1`: it copies a frame into each frame
 buffer once, and after that it sends the same buffers again. Use it only for a

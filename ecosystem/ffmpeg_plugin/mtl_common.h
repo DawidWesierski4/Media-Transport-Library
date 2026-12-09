@@ -89,6 +89,10 @@
 #define NS_PER_S (1000 * NS_PER_MS)
 #endif
 
+/* the range of ice_cfg_rl_burst_size(): ICE_MIN_BURST_SIZE_ALLOWED to 2047 KiB */
+#define MTL_FFMPEG_RL_BURST_SIZE_MIN (64)
+#define MTL_FFMPEG_RL_BURST_SIZE_MAX (2047 * 1024)
+
 #define MTL_RX_DEV_ARGS                                                                    \
   {"p_port",           "mtl p port",  OFFSET(devArgs.port[MTL_PORT_P]),                    \
    AV_OPT_TYPE_STRING, {.str = NULL}, .flags = DEC},                                       \
@@ -205,6 +209,22 @@
        {.i64 = 16},                                                                        \
        0,                                                                                  \
        UINT16_MAX,                                                                         \
+       DEC},                                                                               \
+      {"rl_burst_size",                                                                    \
+       "RL burst size in bytes of an ice PF p_port, 0 for the NIC default",                \
+       OFFSET(devArgs.rl_burst_size[MTL_PORT_P]),                                          \
+       AV_OPT_TYPE_INT,                                                                    \
+       {.i64 = 0},                                                                         \
+       0,                                                                                  \
+       MTL_FFMPEG_RL_BURST_SIZE_MAX,                                                       \
+       DEC},                                                                               \
+      {"r_rl_burst_size",                                                                  \
+       "RL burst size in bytes of an ice PF r_port, 0 for the NIC default",                \
+       OFFSET(devArgs.rl_burst_size[MTL_PORT_R]),                                          \
+       AV_OPT_TYPE_INT,                                                                    \
+       {.i64 = 0},                                                                         \
+       0,                                                                                  \
+       MTL_FFMPEG_RL_BURST_SIZE_MAX,                                                       \
        DEC},                                                                               \
       {"ptp_enable",                                                                       \
        "enable built-in MTL PTP client",                                                   \
@@ -464,6 +484,22 @@
        0,                                                                                  \
        UINT16_MAX,                                                                         \
        ENC},                                                                               \
+      {"rl_burst_size",                                                                    \
+       "RL burst size in bytes of an ice PF p_port, 0 for the NIC default",                \
+       OFFSET(devArgs.rl_burst_size[MTL_PORT_P]),                                          \
+       AV_OPT_TYPE_INT,                                                                    \
+       {.i64 = 0},                                                                         \
+       0,                                                                                  \
+       MTL_FFMPEG_RL_BURST_SIZE_MAX,                                                       \
+       ENC},                                                                               \
+      {"r_rl_burst_size",                                                                  \
+       "RL burst size in bytes of an ice PF r_port, 0 for the NIC default",                \
+       OFFSET(devArgs.rl_burst_size[MTL_PORT_R]),                                          \
+       AV_OPT_TYPE_INT,                                                                    \
+       {.i64 = 0},                                                                         \
+       0,                                                                                  \
+       MTL_FFMPEG_RL_BURST_SIZE_MAX,                                                       \
+       ENC},                                                                               \
       {"ptp_enable",                                                                       \
        "enable built-in MTL PTP client",                                                   \
        OFFSET(devArgs.ptp_enable),                                                         \
@@ -600,6 +636,8 @@ typedef struct StDevArgs {
   int nb_rx_desc;
   int stat_period;
   int video_migrate;
+  /* only for an ice PF: the iavf PMD of a VF rejects the devarg */
+  int rl_burst_size[MTL_PORT_MAX];
 } StDevArgs;
 
 typedef struct StTxSessionPortArgs {
