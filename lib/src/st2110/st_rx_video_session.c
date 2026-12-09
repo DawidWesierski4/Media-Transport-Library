@@ -3757,13 +3757,6 @@ void rx_video_session_cal_cpu_busy(struct mtl_sch_impl* sch,
   }
 }
 
-static int rv_migrate_dma(struct mtl_main_impl* impl,
-                          struct st_rx_video_session_impl* s) {
-  rv_free_dma(impl, s);
-  rv_init_dma(impl, s);
-  return 0;
-}
-
 struct rv_stat_dump {
   int m_idx;
   int idx;
@@ -4425,8 +4418,8 @@ int st_rx_video_sessions_sch_uinit(struct mtl_main_impl* impl, struct mtl_sch_im
 int st_rx_video_session_migrate(struct mtl_main_impl* impl,
                                 struct st_rx_video_sessions_mgr* mgr,
                                 struct st_rx_video_session_impl* s, int idx) {
+  MTL_MAY_UNUSED(impl);
   rv_init(mgr, s, idx);
-  if (s->dma_dev) rv_migrate_dma(impl, s);
   return 0;
 }
 
