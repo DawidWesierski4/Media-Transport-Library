@@ -22,6 +22,19 @@ Tested on Windows 11 Pro (build 26300) with MinGW GCC 16.2 and DPDK 26.07.
     On the first start, MSYS2 refreshes its keys. With no direct internet
     access this waits for minutes. Push Ctrl+C: the keys are already there.
 
+    A script that sets up MSYS2 with no window (`bash -lc`) gets no pacman
+    keyring at the first start, and `pacman -Syuu` then gives "Public keyring
+    not found". Such a script must first run:
+
+    ```bash
+    pacman-key --init
+    pacman-key --populate msys2
+    ```
+
+    In Windows PowerShell 5.1 with `$ErrorActionPreference = 'Stop'`, each
+    stderr line of a native program with `2>&1` stops the script: use
+    `Continue` for the calls of `bash` and `pacman`.
+
 1. Behind a proxy, set it for MSYS2. MSYS2 does not use the proxy settings of
    Windows:
 

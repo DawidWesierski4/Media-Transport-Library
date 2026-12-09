@@ -52,7 +52,13 @@ uninstall MTL in Settings > Apps.
    A VF takes 2 sets, or more with a large VF (VM guide).
 
 1. From a PowerShell window as administrator, `run_test.ps1` of
-   `C:\Program Files\MTL\scripts` takes options. Over SSH, give `-Detach`:
+   `C:\Program Files\MTL\scripts` takes options. The execution policy of
+   Windows is `Restricted`, so a script that you start by hand needs
+   `powershell -ExecutionPolicy Bypass -File <script> <options>`, for example
+   `powershell -ExecutionPolicy Bypass -File 'C:\Program Files\MTL\scripts\install_drivers.ps1' status`.
+   The examples below need `Set-ExecutionPolicy -Scope Process Bypass` first
+   in the window. The Start menu items of MTL do this already. Over
+   SSH, give `-Detach`:
    Windows OpenSSH stops each process of a session when the session closes,
    and `-Detach` starts the test in a process that does not end with it. The
    output goes to `C:\ProgramData\MTL\test\run_test.out`.
