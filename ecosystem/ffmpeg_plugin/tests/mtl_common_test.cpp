@@ -1525,3 +1525,53 @@ TEST_F(FfmpegMtlCommonTest, RxSessionReceivesOnBothSelectedPorts) {
   EXPECT_STREQ(port.port[MTL_SESSION_PORT_P], "0000:02:00.0");
   EXPECT_STREQ(port.port[MTL_SESSION_PORT_R], "0000:01:00.0");
 }
+
+TEST_F(FfmpegMtlCommonTest, PtpOptionsTargetBothDeviceDirections) {
+  struct {
+    const char* name;
+    size_t offset;
+  } cases[] = {
+      {"ptp_enable", offsetof(FfmpegOptionContext, devArgs.ptp_enable)},
+      {"ptp_pi", offsetof(FfmpegOptionContext, devArgs.ptp_pi)},
+      {"ptp_unicast", offsetof(FfmpegOptionContext, devArgs.ptp_unicast)},
+  };
+
+  for (const AVOption* options : {kTxOptions, kRxOptions}) {
+    size_t count =
+        options == kTxOptions ? ut_ffmpeg_tx_options_cnt : ut_ffmpeg_rx_options_cnt;
+    int expected_flags =
+        options == kTxOptions ? kEncodingOptionFlag : kDecodingOptionFlag;
+    for (const auto& expected : cases) {
+      const AVOption* option = nullptr;
+      for (size_t i = 0; i < count; i++) {
+        if (!strcmp(options[i].name, expected.name)) option = &options[i];
+      }
+      ASSERT_NE(option, nullptr) << expected.name;
+      EXPECT_EQ(option->offset, static_cast<int>(expected.offset)) << expected.name;
+      EXPECT_EQ(option->type, AV_OPT_TYPE_BOOL) << expected.name;
+      EXPECT_EQ(option->default_val.i64, 0) << expected.name;
+      EXPECT_EQ(option->min, 0) << expected.name;
+      EXPECT_EQ(option->max, 1) << expected.name;
+      EXPECT_EQ(option->flags, expected_flags) << expected.name;
+    }
+  }
+}
+
+/* An input and an output of one process share one MTL instance */
+TEST_F(FfmpegMtlCommonTest, PtpInputAndPtpOutputShareOneHandle) {
+  StDevArgs output = {};
+  output.ptp_enable = 1;
+  output.ptp_pi = 1;
+  StDevArgs input = output;
+  StDevArgs input_without_pi = output;
+  input_without_pi.ptp_pi = 0;
+  int idx = -1;
+  mtl_handle handle = ut_ffmpeg_get(&output, &idx);
+  ASSERT_NE(handle, nullptr);
+
+  EXPECT_EQ(ut_ffmpeg_get(&input, &idx), handle);
+  EXPECT_EQ(ut_ffmpeg_get(&input_without_pi, &idx), nullptr);
+  EXPECT_EQ(ut_ffmpeg_put(handle), 0);
+  EXPECT_EQ(ut_ffmpeg_put(handle), 0);
+  EXPECT_EQ(ut_ffmpeg_uninit_calls(), 1);
+}

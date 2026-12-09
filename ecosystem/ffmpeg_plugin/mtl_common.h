@@ -197,6 +197,30 @@
        0,                                                                                  \
        UINT16_MAX,                                                                         \
        DEC},                                                                               \
+      {"ptp_enable",                                                                       \
+       "enable built-in MTL PTP client",                                                   \
+       OFFSET(devArgs.ptp_enable),                                                         \
+       AV_OPT_TYPE_BOOL,                                                                   \
+       {.i64 = 0},                                                                         \
+       0,                                                                                  \
+       1,                                                                                  \
+       DEC},                                                                               \
+      {"ptp_pi",                                                                           \
+       "use PI controller for built-in PTP (PF only)",                                     \
+       OFFSET(devArgs.ptp_pi),                                                             \
+       AV_OPT_TYPE_BOOL,                                                                   \
+       {.i64 = 0},                                                                         \
+       0,                                                                                  \
+       1,                                                                                  \
+       DEC},                                                                               \
+      {"ptp_unicast",                                                                      \
+       "use unicast address for PTP_DELAY_REQ message",                                    \
+       OFFSET(devArgs.ptp_unicast),                                                        \
+       AV_OPT_TYPE_BOOL,                                                                   \
+       {.i64 = 0},                                                                         \
+       0,                                                                                  \
+       1,                                                                                  \
+       DEC},                                                                               \
   {                                                                                        \
     "pacing_way", "set packet pacing way", OFFSET(devArgs.pacing_way),                     \
         AV_OPT_TYPE_STRING, {.str = NULL}, .flags = DEC                                    \
