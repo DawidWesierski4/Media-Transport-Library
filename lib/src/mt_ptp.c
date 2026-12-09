@@ -786,7 +786,6 @@ static int ptp_parse_result(struct mt_ptp_impl* ptp) {
       ptp->expect_correct_result_sum += correct_delta;
       ptp->expect_t2_t1_delta_sum += t2_t1_delta;
       ptp->expect_t4_t3_delta_sum += t4_t3_delta;
-      ptp->expect_result_sum += delta;
       if (ptp->expect_result_cnt >= 10) {
         ptp->expect_result_avg = ptp->expect_result_sum / ptp->expect_result_cnt;
         ptp->expect_correct_result_avg =
