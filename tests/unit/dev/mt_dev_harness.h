@@ -25,6 +25,7 @@ enum ut_dev_event {
   UT_DEV_EVENT_TIMESYNC_ENABLE,
   UT_DEV_EVENT_TIMESYNC_READ,
   UT_DEV_EVENT_PORT_START,
+  UT_DEV_EVENT_MAC_SET,
   UT_DEV_EVENT_PORT_STOP,
 };
 
@@ -72,6 +73,15 @@ void ut_dev_set_port(ut_dev_ctx* ctx, enum mtl_port port, const char* bdf,
 size_t ut_dev_pci_devarg_size(void);
 void ut_dev_build_pci_devarg(ut_dev_ctx* ctx, enum mtl_port port, char* out, size_t len);
 int ut_dev_start_port(ut_dev_ctx* ctx);
+/** port_params mac_addr of port P; the fake MAC set returns error, and records the MAC.
+ */
+void ut_dev_set_user_mac(ut_dev_ctx* ctx, const uint8_t mac[6]);
+void ut_dev_fail_mac_set(ut_dev_ctx* ctx, int error);
+void ut_dev_mac_set_addr(const ut_dev_ctx* ctx, uint8_t mac[6]);
+/** Counts the WARNING lines of MTL from start to stop. */
+void ut_dev_log_start(void);
+void ut_dev_log_stop(void);
+int ut_dev_warn_lines(void);
 int ut_dev_create_ports(ut_dev_ctx* ctx);
 /** The pacing way mtl_init_params asked of port P, as mt_dev_if_init() copies it. */
 void ut_dev_set_tx_pacing(ut_dev_ctx* ctx, enum st21_tx_pacing_way pacing);

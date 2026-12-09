@@ -126,6 +126,7 @@ unit_sources = [
   'dev/mt_dev_port_stats_test.cpp',
   'dev/mt_dev_tsn_test.cpp',
   'dev/mt_dev_pacing_test.cpp',
+  'dev/mt_dev_mac_test.cpp',
   'dev/mt_dev_set_tx_bps_test.cpp',
   'dev/mt_flow_harness.c',
   'dev/mt_flow_retry_test.cpp',

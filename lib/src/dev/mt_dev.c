@@ -1351,6 +1351,22 @@ static void dev_enable_timesync(struct mt_interface* inf) {
   if (dev_start_timesync(inf) >= 0) inf->feature |= MT_IF_FEATURE_TIMESYNC;
 }
 
+static void dev_set_user_mac(struct mt_interface* inf) {
+  struct rte_ether_addr mac;
+  enum mtl_port port = inf->port;
+
+  memcpy(mac.addr_bytes, mt_get_user_params(inf->parent)->port_params[port].mac_addr,
+         RTE_ETHER_ADDR_LEN);
+  if (rte_is_zero_ether_addr(&mac)) return;
+  int ret = rte_eth_dev_default_mac_addr_set(inf->port_id, &mac);
+  if (ret < 0)
+    warn("%s(%d), set mac " RTE_ETHER_ADDR_PRT_FMT " fail %d, the port keeps its mac\n",
+         __func__, port, RTE_ETHER_ADDR_BYTES(&mac), ret);
+  else
+    info("%s(%d), mac " RTE_ETHER_ADDR_PRT_FMT "\n", __func__, port,
+         RTE_ETHER_ADDR_BYTES(&mac));
+}
+
 static int dev_start_eth_port(struct mt_interface* inf) {
   uint16_t port_id = inf->port_id;
   enum mtl_port port = inf->port;
@@ -1373,6 +1389,8 @@ static int dev_start_eth_port(struct mt_interface* inf) {
   }
 
   inf->status |= MT_IF_STAT_PORT_STARTED;
+
+  dev_set_user_mac(inf);
 
   if (igc_timesync) {
     /* IGC port start clears timesync registers, so enable and validate them again. */
