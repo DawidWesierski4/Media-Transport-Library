@@ -141,6 +141,12 @@ the DMA devices on `vfio-pci` on the NUMA node of the port (see
 [DMA setup](../../doc/features/dma.md)). Give the same DMA option to each input of one
 process.
 
+The st20p input gives the MTL frame to FFmpeg with no copy (`-zero_copy 1`,
+the default). The frame goes back to MTL when FFmpeg frees the packet. While
+FFmpeg holds a frame, MTL cannot receive into it: when the stat dump shows
+`busy drop frame`, give more frames with `-fb_cnt` (3 to 16, default 3).
+`-zero_copy 0` copies each frame into a new packet.
+
 Give `-latency_stat 1` to an st20p input to log its latency each stat period
 (`-stat_period`, 10 seconds by default), in one line for each input:
 

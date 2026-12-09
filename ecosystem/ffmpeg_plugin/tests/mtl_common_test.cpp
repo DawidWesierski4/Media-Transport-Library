@@ -9,6 +9,7 @@
 #include <cstring>
 #include <string>
 #include <thread>
+#include <vector>
 
 #include "mtl_common_harness.h"
 #define MTL_FFMPEG_UNIT_TEST
@@ -1606,4 +1607,82 @@ TEST_F(FfmpegMtlCommonTest, StreamFramerateTakesTheTimeBaseOfAFrameLast) {
 TEST_F(FfmpegMtlCommonTest, StreamFramerateRejectsATimeBaseThatIsNoFrameRate) {
   AVRational rate = mtl_stream_framerate(kNoRate, kNoRate, kNoRate, {1, 90000});
   EXPECT_LE(rate.num, 0);
+}
+
+static const st20p_rx_handle kRxHandle = reinterpret_cast<st20p_rx_handle>(0x20);
+
+static MtlSt20pRxRef* NewRxRef() {
+  StDevArgs args = {};
+  int idx = -1;
+  mtl_handle dev = ut_ffmpeg_get(&args, &idx);
+  return dev ? mtl_st20p_rx_ref_new(dev, kRxHandle) : nullptr;
+}
+
+TEST_F(FfmpegMtlCommonTest, RxRefCloseWithNoFrameOutFreesTheSession) {
+  MtlSt20pRxRef* ref = NewRxRef();
+  ASSERT_NE(ref, nullptr);
+
+  mtl_st20p_rx_ref_close(ref);
+  EXPECT_EQ(ut_ffmpeg_rx_free_calls(), 1);
+  EXPECT_EQ(ut_ffmpeg_rx_freed_handle(), kRxHandle);
+  EXPECT_EQ(ut_ffmpeg_uninit_calls(), 1);
+}
+
+TEST_F(FfmpegMtlCommonTest, RxRefFrameFreeBeforeCloseOnlyPutsTheFrame) {
+  MtlSt20pRxRef* ref = NewRxRef();
+  ASSERT_NE(ref, nullptr);
+  st_frame frame = {};
+
+  mtl_st20p_rx_ref_hold(ref, &frame);
+  mtl_st20p_rx_frame_free(&frame, nullptr);
+  EXPECT_EQ(ut_ffmpeg_rx_put_frame_calls(), 1);
+  EXPECT_EQ(ut_ffmpeg_rx_free_calls(), 0);
+  mtl_st20p_rx_ref_close(ref);
+  EXPECT_EQ(ut_ffmpeg_rx_free_calls(), 1);
+}
+
+/* A decoder or a muxer can free the packet after the input closes */
+TEST_F(FfmpegMtlCommonTest, RxRefFrameOutKeepsTheSessionAfterClose) {
+  MtlSt20pRxRef* ref = NewRxRef();
+  ASSERT_NE(ref, nullptr);
+  st_frame frame = {};
+
+  mtl_st20p_rx_ref_hold(ref, &frame);
+  mtl_st20p_rx_ref_close(ref);
+  EXPECT_EQ(ut_ffmpeg_rx_free_calls(), 0);
+  EXPECT_EQ(ut_ffmpeg_uninit_calls(), 0);
+
+  mtl_st20p_rx_frame_free(&frame, nullptr);
+  EXPECT_EQ(ut_ffmpeg_rx_put_frame_calls(), 1);
+  EXPECT_EQ(ut_ffmpeg_rx_puts_before_free(), 1);
+  EXPECT_EQ(ut_ffmpeg_rx_free_calls(), 1);
+  EXPECT_EQ(ut_ffmpeg_uninit_calls(), 1);
+}
+
+TEST_F(FfmpegMtlCommonTest, RxRefFreesTheSessionOnceWhenOtherThreadsFreeTheFrames) {
+  MtlSt20pRxRef* ref = NewRxRef();
+  ASSERT_NE(ref, nullptr);
+  static constexpr int kThreads = 4;
+  static constexpr int kFramesPerThread = 2000;
+  static st_frame frames[kThreads][kFramesPerThread];
+  for (auto& thread_frames : frames) {
+    for (st_frame& frame : thread_frames) {
+      frame = {};
+      mtl_st20p_rx_ref_hold(ref, &frame);
+    }
+  }
+
+  std::vector<std::thread> threads;
+  for (auto& thread_frames : frames) {
+    threads.emplace_back([&thread_frames] {
+      for (st_frame& frame : thread_frames) mtl_st20p_rx_frame_free(&frame, nullptr);
+    });
+  }
+  mtl_st20p_rx_ref_close(ref);
+  for (std::thread& thread : threads) thread.join();
+
+  EXPECT_EQ(ut_ffmpeg_rx_put_frame_calls(), kThreads * kFramesPerThread);
+  EXPECT_EQ(ut_ffmpeg_rx_puts_before_free(), kThreads * kFramesPerThread);
+  EXPECT_EQ(ut_ffmpeg_rx_free_calls(), 1);
+  EXPECT_EQ(ut_ffmpeg_uninit_calls(), 1);
 }

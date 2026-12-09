@@ -617,6 +617,16 @@ typedef struct MtlLatencyStat {
 } MtlLatencyStat;
 
 enum st_fps framerate_to_st_fps(AVRational framerate);
+
+/* The st20p RX session and its device, freed when the input and each frame out let go */
+typedef struct MtlSt20pRxRef MtlSt20pRxRef;
+MtlSt20pRxRef* mtl_st20p_rx_ref_new(mtl_handle dev, st20p_rx_handle rx);
+/* A frame out holds the session until mtl_st20p_rx_frame_free() */
+void mtl_st20p_rx_ref_hold(MtlSt20pRxRef* ref, struct st_frame* frame);
+/* The free callback of av_buffer_create(), opaque is the frame of mtl_st20p_rx_ref_hold()
+ */
+void mtl_st20p_rx_frame_free(void* opaque, uint8_t* data);
+void mtl_st20p_rx_ref_close(MtlSt20pRxRef* ref);
 /* The first set rate of avg, codec and real, else 1/time_base if MTL supports it */
 AVRational mtl_stream_framerate(AVRational avg, AVRational codec, AVRational real,
                                 AVRational time_base);

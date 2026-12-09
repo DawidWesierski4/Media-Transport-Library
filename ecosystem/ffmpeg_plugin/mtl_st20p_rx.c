@@ -40,6 +40,8 @@ typedef struct MtlSt20pDemuxerContext {
 
   mtl_handle dev_handle;
   st20p_rx_handle rx_handle;
+  MtlSt20pRxRef* rx_ref;
+  int zero_copy;
 
   int64_t frame_counter;
   int latency_stat;
@@ -57,6 +59,12 @@ static int mtl_st20p_read_close(AVFormatContext* ctx) {
   MtlSt20pDemuxerContext* s = ctx->priv_data;
 
   dbg("%s(%d), start\n", __func__, s->idx);
+  if (s->rx_ref) {
+    mtl_st20p_rx_ref_close(s->rx_ref);
+    s->rx_ref = NULL;
+    s->rx_handle = NULL;
+    s->dev_handle = NULL;
+  }
   // Destroy rx session
   if (s->rx_handle) {
     st20p_rx_free(s->rx_handle);
@@ -215,6 +223,7 @@ static int mtl_st20p_read_header(AVFormatContext* ctx) {
     }
     ops_rx.gpu_context = &s->gpu_context;
     ops_rx.flags |= ST20P_RX_FLAG_USE_GPU_DIRECT_FRAMEBUFFERS;
+    s->zero_copy = 0;
   }
 #endif /* MTL_GPU_DIRECT_ENABLED */
 
@@ -231,6 +240,11 @@ static int mtl_st20p_read_header(AVFormatContext* ctx) {
     err(ctx, "%s, st20p_rx_create failed\n", __func__);
     mtl_st20p_read_close(ctx);
     return AVERROR(EIO);
+  }
+  s->rx_ref = mtl_st20p_rx_ref_new(s->dev_handle, s->rx_handle);
+  if (!s->rx_ref) {
+    mtl_st20p_read_close(ctx);
+    return AVERROR(ENOMEM);
   }
 
   if (s->timeout_sec)
@@ -297,6 +311,20 @@ static int mtl_st20p_read_packet(AVFormatContext* ctx, AVPacket* pkt) {
         __func__, s->idx, frame->data_size, ctx->packet_size);
     st20p_rx_put_frame(s->rx_handle, frame);
     return AVERROR(EIO);
+  }
+
+  if (s->zero_copy) {
+    mtl_st20p_rx_ref_hold(s->rx_ref, frame);
+    pkt->buf = av_buffer_create(frame->addr[0], ctx->packet_size, mtl_st20p_rx_frame_free,
+                                frame, AV_BUFFER_FLAG_READONLY);
+    if (!pkt->buf) {
+      mtl_st20p_rx_frame_free(frame, NULL);
+      return AVERROR(ENOMEM);
+    }
+    pkt->data = pkt->buf->data;
+    pkt->size = ctx->packet_size;
+    pkt->pts = pkt->dts = s->frame_counter++;
+    return 0;
   }
 
   ret = av_new_packet(pkt, ctx->packet_size);
@@ -378,7 +406,16 @@ static const AVOption mtl_st20p_rx_options[] = {
      AV_OPT_TYPE_INT,
      {.i64 = 3},
      3,
-     8,
+     16,
+     DEC},
+    {"zero_copy",
+     "give the MTL frame to FFmpeg with no copy, it goes back to MTL when FFmpeg frees "
+     "it",
+     OFFSET(zero_copy),
+     AV_OPT_TYPE_BOOL,
+     {.i64 = 1},
+     0,
+     1,
      DEC},
     {"latency_stat",
      "log the epoch to first packet and the epoch to read latency each stat period",

@@ -75,6 +75,11 @@ const struct mtl_init_params* ut_ffmpeg_last_init_params(void);
 int ut_ffmpeg_init_calls(void);
 int ut_ffmpeg_uninit_calls(void);
 void ut_ffmpeg_set_media_clk_tai(uint64_t tai_ns);
+int ut_ffmpeg_rx_put_frame_calls(void);
+int ut_ffmpeg_rx_free_calls(void);
+/* The put_frame calls before the first st20p_rx_free, -1 with no free */
+int ut_ffmpeg_rx_puts_before_free(void);
+st20p_rx_handle ut_ffmpeg_rx_freed_handle(void);
 int ut_ffmpeg_media_clk_to_tai_calls(void);
 uint64_t ut_ffmpeg_media_clk_anchor(void);
 uint32_t ut_ffmpeg_media_clk_ts(void);

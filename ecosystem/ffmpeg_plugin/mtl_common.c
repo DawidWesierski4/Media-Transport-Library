@@ -20,6 +20,8 @@
 #include "mtl_common.h"
 
 #include <pthread.h>
+#include <stdatomic.h>
+#include <stdlib.h>
 #include <time.h>
 
 static mtl_handle g_mtl_shared_handle = NULL;
@@ -50,6 +52,47 @@ AVRational mtl_stream_framerate(AVRational avg, AVRational codec, AVRational rea
   if (mtl_rate_is_set(real)) return real;
   if (mtl_rate_is_set(frame) && (framerate_to_st_fps(frame) != ST_FPS_MAX)) return frame;
   return (AVRational){0, 1};
+}
+
+struct MtlSt20pRxRef {
+  atomic_int refs;
+  mtl_handle dev;
+  st20p_rx_handle rx;
+};
+
+MtlSt20pRxRef* mtl_st20p_rx_ref_new(mtl_handle dev, st20p_rx_handle rx) {
+  MtlSt20pRxRef* ref = calloc(1, sizeof(*ref));
+
+  if (!ref) return NULL;
+  atomic_init(&ref->refs, 1);
+  ref->dev = dev;
+  ref->rx = rx;
+  return ref;
+}
+
+static void mtl_st20p_rx_ref_put(MtlSt20pRxRef* ref) {
+  if (atomic_fetch_sub_explicit(&ref->refs, 1, memory_order_acq_rel) != 1) return;
+  st20p_rx_free(ref->rx);
+  mtl_instance_put(NULL, ref->dev);
+  free(ref);
+}
+
+void mtl_st20p_rx_ref_hold(MtlSt20pRxRef* ref, struct st_frame* frame) {
+  atomic_fetch_add_explicit(&ref->refs, 1, memory_order_relaxed);
+  frame->opaque = ref;
+}
+
+void mtl_st20p_rx_frame_free(void* opaque, uint8_t* data) {
+  struct st_frame* frame = opaque;
+  MtlSt20pRxRef* ref = frame->opaque;
+
+  (void)data;
+  st20p_rx_put_frame(ref->rx, frame);
+  mtl_st20p_rx_ref_put(ref);
+}
+
+void mtl_st20p_rx_ref_close(MtlSt20pRxRef* ref) {
+  mtl_st20p_rx_ref_put(ref);
 }
 
 #ifdef CLOCK_TAI
