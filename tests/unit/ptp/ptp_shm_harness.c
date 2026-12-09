@@ -41,7 +41,7 @@ uint64_t ut_ptp_shm_tsc(void) {
 }
 
 uint64_t ut_ptp_shm_extrapolate(const struct mt_ptp_shm_page* sample, uint64_t now_tsc) {
-  return shm_extrapolate(sample, now_tsc);
+  return shm_extrapolate(sample->guest_tsc, sample->ptp_ns, sample->ns_per_tsc, now_tsc);
 }
 
 struct mt_ptp_shm_ctx* ut_ptp_shm_open_page(struct mt_ptp_shm_page* pg) {

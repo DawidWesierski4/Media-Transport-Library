@@ -11,6 +11,7 @@
 #include <math.h>
 #include <rte_cycles.h>
 #include <rte_pause.h>
+#include <rte_per_lcore.h>
 #include <rte_spinlock.h>
 #include <stdatomic.h>
 #include <stddef.h>
@@ -67,6 +68,10 @@ typedef BOOL(WINAPI* pfn_SetupDiDestroyDeviceInfoList)(HDEVINFO);
 #endif
 
 #define MT_PTP_SHM_READ_TRIES (64)
+/* each thread reads the page again after this time, and extrapolates its anchor before */
+#define MT_PTP_SHM_REFRESH_NS (5ull * 1000 * 1000)
+/* a new anchor up to this much behind the last time is a servo correction, not a step */
+#define MT_PTP_SHM_MONO_NS (10ull * 1000)
 
 _Static_assert(sizeof(struct mt_ptp_shm_page) == 96, "the page is 96 bytes");
 _Static_assert(offsetof(struct mt_ptp_shm_page, seq) == 12, "seq at 12");
@@ -78,6 +83,7 @@ _Static_assert(offsetof(struct mt_ptp_shm_page, tsc_offset) == 88, "tsc_offset a
 
 struct mt_ptp_shm_ctx {
   const volatile struct mt_ptp_shm_page* page;
+  uint64_t id; /* the key of the anchor of a thread */
   void* map;
   size_t map_size;
   /* the last good sample: one writer at a time fills the slot that good_gen does not
@@ -116,12 +122,26 @@ static bool shm_read_page(const volatile struct mt_ptp_shm_page* pg,
   return false;
 }
 
-static uint64_t shm_extrapolate(const struct mt_ptp_shm_page* sample, uint64_t now_tsc) {
-  int64_t dt_tsc = (int64_t)(now_tsc - sample->guest_tsc);
-  int64_t delta_ns = (int64_t)llround((double)dt_tsc * sample->ns_per_tsc);
+struct shm_anchor {
+  uint64_t ctx_id;
+  uint64_t guest_tsc;
+  uint64_t ptp_ns;
+  double ns_per_tsc;
+  uint64_t next_refresh_tsc;
+  uint64_t last_ns;
+};
 
-  if (delta_ns < 0 && (uint64_t)(-delta_ns) >= sample->ptp_ns) return sample->ptp_ns;
-  return (uint64_t)((int64_t)sample->ptp_ns + delta_ns);
+/* two slots, so the two ports of one thread do not take the slot of each other */
+static RTE_DEFINE_PER_LCORE(struct shm_anchor, shm_anchors[2]);
+static _Atomic uint64_t shm_ctx_ids;
+
+static uint64_t shm_extrapolate(uint64_t guest_tsc, uint64_t ptp_ns, double ns_per_tsc,
+                                uint64_t now_tsc) {
+  int64_t dt_tsc = (int64_t)(now_tsc - guest_tsc);
+  int64_t delta_ns = (int64_t)llround((double)dt_tsc * ns_per_tsc);
+
+  if (delta_ns < 0 && (uint64_t)(-delta_ns) >= ptp_ns) return ptp_ns;
+  return (uint64_t)((int64_t)ptp_ns + delta_ns);
 }
 
 static void shm_good_put(struct mt_ptp_shm_ctx* ctx, const struct mt_ptp_shm_page* s) {
@@ -148,16 +168,38 @@ static void shm_good_get(struct mt_ptp_shm_ctx* ctx, struct mt_ptp_shm_page* out
   } while (atomic_load_explicit(&ctx->good_gen, memory_order_relaxed) != gen);
 }
 
-static uint64_t shm_now_tsc(struct mt_ptp_shm_ctx* ctx, uint64_t now_tsc) {
+static void shm_anchor_refresh(struct mt_ptp_shm_ctx* ctx, struct shm_anchor* a,
+                               uint64_t now_tsc) {
   struct mt_ptp_shm_page s;
+  bool own = a->ctx_id == ctx->id;
 
   if (shm_read_page(ctx->page, &s)) {
     shm_good_put(ctx, &s);
   } else {
     atomic_fetch_add_explicit(&ctx->fallbacks, 1, memory_order_relaxed);
+    if (own) {
+      a->next_refresh_tsc = now_tsc + (uint64_t)(MT_PTP_SHM_REFRESH_NS / a->ns_per_tsc);
+      return;
+    }
     shm_good_get(ctx, &s);
   }
-  return shm_extrapolate(&s, now_tsc);
+  if (!own) a->last_ns = 0;
+  a->ctx_id = ctx->id;
+  a->guest_tsc = s.guest_tsc;
+  a->ptp_ns = s.ptp_ns;
+  a->ns_per_tsc = s.ns_per_tsc;
+  a->next_refresh_tsc = now_tsc + (uint64_t)(MT_PTP_SHM_REFRESH_NS / s.ns_per_tsc);
+}
+
+static uint64_t shm_now_tsc(struct mt_ptp_shm_ctx* ctx, uint64_t now_tsc) {
+  struct shm_anchor* a = &RTE_PER_LCORE(shm_anchors)[ctx->id & 1];
+
+  if (a->ctx_id != ctx->id || (int64_t)(now_tsc - a->next_refresh_tsc) >= 0)
+    shm_anchor_refresh(ctx, a, now_tsc);
+  uint64_t ns = shm_extrapolate(a->guest_tsc, a->ptp_ns, a->ns_per_tsc, now_tsc);
+  if (ns < a->last_ns && a->last_ns - ns < MT_PTP_SHM_MONO_NS) ns = a->last_ns;
+  a->last_ns = ns;
+  return ns;
 }
 
 static struct mt_ptp_shm_ctx* shm_open_page(const volatile void* page, size_t size) {
@@ -168,6 +210,7 @@ static struct mt_ptp_shm_ctx* shm_open_page(const volatile void* page, size_t si
   struct mt_ptp_shm_ctx* ctx = mt_zmalloc(sizeof(*ctx));
   if (!ctx) return NULL;
   ctx->page = page;
+  ctx->id = atomic_fetch_add_explicit(&shm_ctx_ids, 1, memory_order_relaxed) + 1;
   rte_spinlock_init(&ctx->good_lock);
   ctx->good[0] = s;
   return ctx;

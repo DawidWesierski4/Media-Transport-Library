@@ -23,6 +23,8 @@ constexpr uint64_t kPtpNs = 1796820000000000000ull;
 constexpr uint64_t kGuestTsc = 1000000ull;
 constexpr uint16_t kRedHat = 0x1af4;
 constexpr uint16_t kIvshmem = 0x1110;
+/* 5 ms, the refresh interval of the anchor of a thread, in ticks of 0.5 ns */
+constexpr uint64_t kRefreshTsc = 10000000ull;
 
 class PtpShmReadTest : public ::testing::Test {
  protected:
@@ -42,7 +44,8 @@ class PtpShmReadTest : public ::testing::Test {
 
 TEST_F(PtpShmReadTest, ExtrapolatesThePageByTheTsc) {
   EXPECT_EQ(ut_ptp_shm_now_tsc(shm_, kGuestTsc + 2000), kPtpNs + 1000);
-  EXPECT_EQ(ut_ptp_shm_now_tsc(shm_, kGuestTsc - 1000), kPtpNs - 500);
+  EXPECT_EQ(ut_ptp_shm_now_tsc(shm_, kGuestTsc + 6000), kPtpNs + 3000);
+  EXPECT_EQ(ut_ptp_shm_extrapolate(&page_, kGuestTsc - 1000), kPtpNs - 500);
   EXPECT_EQ(mt_ptp_shm_take_fallbacks(shm_), 0u);
 }
 
@@ -59,7 +62,8 @@ TEST_F(PtpShmReadTest, ABadHeaderGivesTheLastGoodSample) {
   EXPECT_EQ(ut_ptp_shm_now_tsc(shm_, kGuestTsc + 2000), kPtpNs + 1000);
   page_.magic = MT_PTP_SHM_MAGIC;
   page_.ns_per_tsc = 0.0;
-  EXPECT_EQ(ut_ptp_shm_now_tsc(shm_, kGuestTsc + 2000), kPtpNs + 1000);
+  EXPECT_EQ(ut_ptp_shm_now_tsc(shm_, kGuestTsc + 2000 + kRefreshTsc),
+            kPtpNs + 1000 + 5000000);
   EXPECT_EQ(mt_ptp_shm_take_fallbacks(shm_), 2u);
 }
 
@@ -76,6 +80,44 @@ TEST_F(PtpShmReadTest, AReadBeforeThePtpEpochIsNotZero) {
   page_.seq = 4;
   page_.ptp_ns = 1000;
   EXPECT_EQ(ut_ptp_shm_now_tsc(shm_, 0), 1000u);
+}
+
+/* the hot path reads the anchor of its thread, not the page that the host writes */
+TEST_F(PtpShmReadTest, ThePageIsReadAgainOnlyAfterTheRefreshInterval) {
+  EXPECT_EQ(ut_ptp_shm_now_tsc(shm_, kGuestTsc + 2000), kPtpNs + 1000);
+  page_.seq = 4;
+  page_.ptp_ns = kPtpNs + 100000; /* the host servo moved its time 100 us ahead */
+  EXPECT_EQ(ut_ptp_shm_now_tsc(shm_, kGuestTsc + 4000), kPtpNs + 2000);
+  EXPECT_EQ(ut_ptp_shm_now_tsc(shm_, kGuestTsc + 2000 + kRefreshTsc),
+            kPtpNs + 100000 + 1000 + 5000000);
+}
+
+TEST_F(PtpShmReadTest, ABusyPageKeepsTheAnchorOfTheThread) {
+  EXPECT_EQ(ut_ptp_shm_now_tsc(shm_, kGuestTsc + 2000), kPtpNs + 1000);
+  page_.seq = 5;
+  page_.ptp_ns = 1; /* half written */
+  const uint64_t t = kGuestTsc + 2000 + kRefreshTsc;
+  EXPECT_EQ(ut_ptp_shm_now_tsc(shm_, t), kPtpNs + 1000 + 5000000);
+  EXPECT_EQ(ut_ptp_shm_now_tsc(shm_, t + 2000), kPtpNs + 2000 + 5000000);
+  EXPECT_EQ(mt_ptp_shm_take_fallbacks(shm_), 1u)
+      << "one failed refresh, not one per read";
+}
+
+TEST_F(PtpShmReadTest, ARefreshDoesNotMoveTheTimeBack) {
+  EXPECT_EQ(ut_ptp_shm_now_tsc(shm_, kGuestTsc), kPtpNs);
+  const uint64_t before = ut_ptp_shm_now_tsc(shm_, kGuestTsc + kRefreshTsc - 2);
+  ASSERT_EQ(before, kPtpNs + 5000000 - 1);
+  page_.seq = 4;
+  page_.ptp_ns = kPtpNs - 3000; /* the host servo moved its time 3 us back */
+  EXPECT_GE(ut_ptp_shm_now_tsc(shm_, kGuestTsc + kRefreshTsc), before);
+}
+
+TEST_F(PtpShmReadTest, AStepOfTheHostClockBackIsTaken) {
+  EXPECT_EQ(ut_ptp_shm_now_tsc(shm_, kGuestTsc + 2000), kPtpNs + 1000);
+  page_.seq = 4;
+  page_.ptp_ns = kPtpNs - 1000000000ull; /* the host clock stepped 1 s back */
+  EXPECT_EQ(ut_ptp_shm_now_tsc(shm_, kGuestTsc + 2000 + kRefreshTsc),
+            kPtpNs - 1000000000ull + 1000 + 5000000);
 }
 
 TEST(PtpShmOpenPageTest, RefusesAPageThatIsNotValid) {

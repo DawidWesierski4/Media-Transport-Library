@@ -44,12 +44,12 @@ struct mt_ptp_shm_ctx;
  * the resource2 file of sysfs on Linux. NULL if no device has one. */
 struct mt_ptp_shm_ctx* mt_ptp_shm_open(void);
 void mt_ptp_shm_close(struct mt_ptp_shm_ctx* ctx);
-/** The PTP time now; never 0: with no readable page, it extrapolates the last good
- * sample. Safe on each data plane thread. */
+/** The PTP time now, from the anchor of this thread, which it takes from the page each
+ * 5 ms; never 0, and never a few ns back. Safe on each data plane thread. */
 uint64_t mt_ptp_shm_now(struct mt_ptp_shm_ctx* ctx);
 /** A consistent copy of the page; false if the page cannot be read now. */
 bool mt_ptp_shm_snapshot(const struct mt_ptp_shm_ctx* ctx, struct mt_ptp_shm_page* out);
-/** The reads that took the last good sample since the last call, and clears the count. */
+/** The anchor refreshes that found no readable page since the last call; clears it. */
 uint32_t mt_ptp_shm_take_fallbacks(struct mt_ptp_shm_ctx* ctx);
 
 #ifdef __cplusplus

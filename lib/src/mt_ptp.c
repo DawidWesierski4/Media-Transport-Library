@@ -1612,7 +1612,7 @@ static void ptp_shm_stat(struct mt_ptp_impl* ptp) {
 
   if (!mt_ptp_shm_snapshot(ptp->shm, &snap)) {
     ptp->locked = false;
-    warn("PTP(%d): shm page not readable, %u reads took the last good sample\n", port,
+    warn("PTP(%d): shm page not readable, %u refreshes kept the last anchor\n", port,
          fallbacks);
     return;
   }

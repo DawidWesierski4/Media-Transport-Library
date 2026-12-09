@@ -369,10 +369,14 @@ The page is at offset 0 of BAR 2, 96 bytes, little endian:
 | 84 | u32 | `vmid` | The VM that the host writes for; MTL does not read it |
 | 88 | s64 | `tsc_offset` | The guest TSC minus the host TSC; MTL does not read it |
 
-MTL gives `ptp_ns + (TSC - guest_tsc) * ns_per_tsc`. When the page cannot be read (a bad
-header, or `seq` odd for too long), it uses the last good page instead. The stat dump
-counts these reads, and clears the locked state when the sample is older than 1 s:
-write the page at least each 100 ms.
+MTL gives `ptp_ns + (TSC - guest_tsc) * ns_per_tsc`. Each thread keeps `guest_tsc`,
+`ptp_ns` and `ns_per_tsc` of the page as its own anchor, and reads the page again each
+5 ms, so a time read touches no cache line that the host writes. A new anchor up to
+10 us behind the last time of the thread gives the last time again; a larger step goes
+through. When the page cannot be read (a bad header, or `seq` odd for too long), the
+thread keeps its anchor, or takes the last good page. The stat dump counts these
+refreshes, and clears the locked state when the sample is older than 1 s: write the
+page at least each 100 ms.
 
 #### 5.4.4. 37 seconds offset between UTC and TAI time
 
