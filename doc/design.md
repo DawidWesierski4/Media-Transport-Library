@@ -348,7 +348,8 @@ valid page, or if `MTL_FLAG_PTP_SOURCE_TSC` or `ptp_get_time_fn` is also set. TS
 (`ST21_TX_PACING_WAY_TSN`) fails with it, because nothing syncs the PHC of the port, and
 the NIC compares the launch time with that PHC.
 
-The page is at offset 0 of BAR 2, 96 bytes, little endian:
+`tools/ptp_shm_pub` is such a host process for Proxmox VMs. The page is at offset 0 of
+BAR 2, 96 bytes, little endian:
 
 | Offset | Type | Field | Use |
 | --- | --- | --- | --- |
