@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>MTL on Windows · ST 2110 live</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top">
+  <div class="brand">
+    <div class="logo">MTL</div>
+    <div>
+      <h1>Media Transport Library <span class="on">on Windows</span></h1>
+      <div class="sub" id="sub">SMPTE ST 2110-20 · uncompressed UHD over Intel® Ethernet</div>
+    </div>
+  </div>
+  <div class="clock">
+    <div class="clock-label">PTP time (TAI, grandmaster)</div>
+    <div class="clock-val" id="ptpclock">--:--:--.---</div>
+  </div>
+  <div class="ctl">
+    <button id="btn-start" class="btn">▶ Start</button>
+    <button id="btn-stop" class="btn ghost">■ Stop</button>
+  </div>
+</header>
+
+<section class="kpis">
+  <div class="kpi">
+    <div class="kpi-label"><span class="dot s1"></span>Sender · <span id="tx-host">TX</span></div>
+    <div class="kpi-val"><span id="tx-rate">–</span><small>Gb/s</small></div>
+    <div class="kpi-foot" id="tx-core">1 CPU core</div>
+  </div>
+  <div class="kpi">
+    <div class="kpi-label"><span class="dot s2"></span>Receiver · <span id="rx-host">RX</span></div>
+    <div class="kpi-val"><span id="rx-rate">–</span><small>Gb/s</small></div>
+    <div class="kpi-foot" id="rx-core">1 CPU core</div>
+  </div>
+  <div class="kpi">
+    <div class="kpi-label">Streams</div>
+    <div class="kpi-val"><span id="streams">–</span><small id="streams-fmt">× 2160p</small></div>
+    <div class="kpi-foot" id="frames">frames –</div>
+  </div>
+  <div class="kpi">
+    <div class="kpi-label">PTP offset to grandmaster</div>
+    <div class="kpi-val"><span id="ptp-off">–</span><small>ns</small></div>
+    <div class="kpi-foot"><span id="ptp-status" class="status">–</span> <span id="ptp-gm"></span></div>
+  </div>
+  <div class="kpi">
+    <div class="kpi-label">Latency · frame epoch → first packet</div>
+    <div class="kpi-val"><span id="lat-first">–</span><small>µs</small></div>
+    <div class="kpi-foot" id="lat-app">epoch → frame in app –</div>
+  </div>
+</section>
+
+<main class="grid">
+  <section class="wall" id="wall"></section>
+  <aside class="side">
+    <div class="card">
+      <div class="card-h">Throughput <span class="legend"><span class="sw s1"></span>TX <span class="sw s2"></span>RX</span></div>
+      <div class="chart" id="ch-rate"></div>
+    </div>
+    <div class="card">
+      <div class="card-h">PTP offset (ns) <span class="legend" id="ptp-legend"><span class="sw s1"></span>TX <span class="sw s2"></span>RX</span></div>
+      <div class="chart" id="ch-ptp"></div>
+    </div>
+    <div class="card">
+      <div class="card-h">Latency epoch → first packet (µs)</div>
+      <div class="chart" id="ch-lat"></div>
+    </div>
+    <div class="card">
+      <div class="card-h">One core: scheduler round time <span class="legend"><span class="sw s1"></span>TX <span class="sw s2"></span>RX</span></div>
+      <div class="chart" id="ch-loop"></div>
+    </div>
+    <div class="card">
+      <div class="card-h">Wire compliance · netsniff-ng capture</div>
+      <div id="compliance" class="comp"><div class="muted">waiting for the first capture…</div></div>
+    </div>
+  </aside>
+</main>
+<footer class="foot">
+  <span id="foot-l">FFmpeg + MTL st20p · RL pacing · VLAN 151</span>
+  <span id="foot-r"></span>
+</footer>
+<div id="tip" class="tip"></div>
+<script src="app.js"></script>
+</body>
+</html>
