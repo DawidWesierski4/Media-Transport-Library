@@ -19,6 +19,7 @@
 
 #include "mtl_common.h"
 
+#include <ctype.h>
 #include <limits.h>
 #include <pthread.h>
 #include <stdatomic.h>
@@ -210,9 +211,34 @@ static int mtl_parse_pacing_way(AVFormatContext* ctx, const char* value,
   return AVERROR(EINVAL);
 }
 
+static int mtl_hex_digit(char c) {
+  if (isdigit((unsigned char)c)) return c - '0';
+  if (isxdigit((unsigned char)c)) return tolower((unsigned char)c) - 'a' + 10;
+  return -1;
+}
+
+/* six octets of two hex digits, with a colon between each two */
+static int mtl_parse_mac(const char* text, uint8_t mac[MTL_MAC_ADDR_LEN]) {
+  if (strlen(text) != MTL_MAC_ADDR_LEN * 3 - 1) return AVERROR(EINVAL);
+  for (int i = 0; i < MTL_MAC_ADDR_LEN; i++) {
+    int hi = mtl_hex_digit(text[i * 3]);
+    int lo = mtl_hex_digit(text[i * 3 + 1]);
+    if ((hi < 0) || (lo < 0)) return AVERROR(EINVAL);
+    if ((i < MTL_MAC_ADDR_LEN - 1) && (text[i * 3 + 2] != ':')) return AVERROR(EINVAL);
+    mac[i] = (uint8_t)(hi << 4 | lo);
+  }
+  return 0;
+}
+
 static int mtl_dev_build_params(AVFormatContext* ctx, const struct StDevArgs* args,
                                 struct mtl_init_params* p) {
   memset(p, 0, sizeof(*p));
+
+  if (args->ptp_enable && args->ptp_shm) {
+    err(ctx, "%s, ptp_shm takes the PTP time of the host, not with ptp_enable\n",
+        __func__);
+    return AVERROR(EINVAL);
+  }
 
   if (!args->ptp_enable && (args->ptp_pi || args->ptp_unicast)) {
     err(ctx, "%s, ptp_pi and ptp_unicast require ptp_enable\n", __func__);
@@ -252,6 +278,11 @@ static int mtl_dev_build_params(AVFormatContext* ctx, const struct StDevArgs* ar
     p->tx_queues_cnt[port] = args->tx_queues_cnt[i];
     p->rx_queues_cnt[port] = args->rx_queues_cnt[i];
     p->port_params[port].rl_burst_size = (uint32_t)burst;
+    if (args->mac[i] && mtl_parse_mac(args->mac[i], p->port_params[port].mac_addr) < 0) {
+      err(ctx, "%s, mac %s on port %d is not aa:bb:cc:dd:ee:ff\n", __func__, args->mac[i],
+          i);
+      return AVERROR(EINVAL);
+    }
     p->num_ports++;
   }
 
@@ -267,9 +298,12 @@ static int mtl_dev_build_params(AVFormatContext* ctx, const struct StDevArgs* ar
     if (args->ptp_unicast) p->flags |= MTL_FLAG_PTP_UNICAST_ADDR;
     info(ctx, "%s, PTP enabled (pi=%d unicast=%d)\n", __func__, args->ptp_pi,
          args->ptp_unicast);
+  } else if (args->ptp_shm) {
+    p->flags |= MTL_FLAG_PTP_SHM;
   } else {
     p->ptp_get_time_fn = mtl_get_tai_time;
   }
+  if (args->tasklet_priority_high) p->flags |= MTL_FLAG_TASKLET_PRIORITY_HIGH;
 
   if (args->lcores) {
     if (strlen(args->lcores) >= sizeof(g_mtl_shared_lcores)) {
@@ -388,7 +422,10 @@ static bool mtl_dev_ports_loaded(const struct mtl_init_params* requested,
         (requested->pmd[i] != active->pmd[j]) ||
         (requested->tx_queues_cnt[i] != active->tx_queues_cnt[j]) ||
         (requested->rx_queues_cnt[i] != active->rx_queues_cnt[j]) ||
-        (requested->port_params[i].rl_burst_size != active->port_params[j].rl_burst_size))
+        (requested->port_params[i].rl_burst_size !=
+         active->port_params[j].rl_burst_size) ||
+        memcmp(requested->port_params[i].mac_addr, active->port_params[j].mac_addr,
+               MTL_MAC_ADDR_LEN))
       return false;
   }
   return true;

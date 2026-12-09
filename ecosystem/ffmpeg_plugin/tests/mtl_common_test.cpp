@@ -1950,3 +1950,119 @@ TEST_F(FfmpegMtlCommonTest, NoFrameAfterAnInterruptStopsTheInput) {
   AVIOInterruptCB cb = {InterruptCallback, &g_interrupted};
   EXPECT_EQ(mtl_rx_no_frame(&cb), AVERROR_EXIT);
 }
+
+static const AVOption* FindOption(const AVOption* options, const char* name) {
+  size_t count =
+      options == kTxOptions ? ut_ffmpeg_tx_options_cnt : ut_ffmpeg_rx_options_cnt;
+  for (size_t i = 0; i < count; i++) {
+    if (!strcmp(options[i].name, name)) return &options[i];
+  }
+  return nullptr;
+}
+
+TEST_F(FfmpegMtlCommonTest, OptInOptionsInBothDirections) {
+  const struct {
+    const char* name;
+    size_t offset;
+    int type;
+  } names[] = {
+      {"ptp_shm", offsetof(FfmpegOptionContext, devArgs.ptp_shm), AV_OPT_TYPE_BOOL},
+      {"tasklet_priority_high",
+       offsetof(FfmpegOptionContext, devArgs.tasklet_priority_high), AV_OPT_TYPE_BOOL},
+      {"mac", offsetof(FfmpegOptionContext, devArgs.mac[MTL_PORT_P]), AV_OPT_TYPE_STRING},
+      {"r_mac", offsetof(FfmpegOptionContext, devArgs.mac[MTL_PORT_R]),
+       AV_OPT_TYPE_STRING},
+  };
+  for (const AVOption* options : {kTxOptions, kRxOptions}) {
+    for (const auto& n : names) {
+      SCOPED_TRACE(n.name);
+      const AVOption* option = FindOption(options, n.name);
+      ASSERT_NE(option, nullptr);
+      EXPECT_EQ(option->offset, static_cast<int>(n.offset));
+      EXPECT_EQ(option->type, n.type);
+      if (n.type == AV_OPT_TYPE_BOOL) {
+        EXPECT_EQ(option->default_val.i64, 0);
+      }
+      EXPECT_EQ(option->flags,
+                options == kTxOptions ? kEncodingOptionFlag : kDecodingOptionFlag);
+    }
+  }
+}
+
+TEST_F(FfmpegMtlCommonTest, PtpShmSetsTheFlagAndNoTimeFunction) {
+  StDevArgs args = {};
+  args.ptp_shm = 1;
+  int idx = -1;
+  mtl_handle handle = ut_ffmpeg_get(&args, &idx);
+  ASSERT_NE(handle, nullptr);
+  const mtl_init_params* params = ut_ffmpeg_last_init_params();
+  EXPECT_TRUE(params->flags & MTL_FLAG_PTP_SHM);
+  EXPECT_FALSE(params->flags & MTL_FLAG_PTP_ENABLE);
+  EXPECT_EQ(params->ptp_get_time_fn, nullptr);
+  ASSERT_EQ(ut_ffmpeg_put(handle), 0);
+}
+
+TEST_F(FfmpegMtlCommonTest, PtpShmWithPtpEnableFails) {
+  StDevArgs args = {};
+  args.ptp_shm = 1;
+  args.ptp_enable = 1;
+  int idx = -1;
+  EXPECT_EQ(ut_ffmpeg_get(&args, &idx), nullptr);
+}
+
+TEST_F(FfmpegMtlCommonTest, TaskletPriorityHighSetsTheFlag) {
+  StDevArgs args = {};
+  args.tasklet_priority_high = 1;
+  int idx = -1;
+  mtl_handle handle = ut_ffmpeg_get(&args, &idx);
+  ASSERT_NE(handle, nullptr);
+  EXPECT_TRUE(ut_ffmpeg_last_init_params()->flags & MTL_FLAG_TASKLET_PRIORITY_HIGH);
+  ASSERT_EQ(ut_ffmpeg_put(handle), 0);
+}
+
+TEST_F(FfmpegMtlCommonTest, MacGoesToTheMacAddrOfItsPort) {
+  StDevArgs args = {};
+  args.port[MTL_PORT_P] = const_cast<char*>("0000:01:00.0");
+  args.port[MTL_PORT_R] = const_cast<char*>("0000:01:01.0");
+  args.mac[MTL_PORT_R] = const_cast<char*>("02:4d:39:00:01:0A");
+  int idx = -1;
+  mtl_handle handle = ut_ffmpeg_get(&args, &idx);
+  ASSERT_NE(handle, nullptr);
+  const mtl_init_params* params = ut_ffmpeg_last_init_params();
+  const uint8_t zero[MTL_MAC_ADDR_LEN] = {};
+  const uint8_t mac[MTL_MAC_ADDR_LEN] = {0x02, 0x4d, 0x39, 0x00, 0x01, 0x0a};
+  EXPECT_EQ(memcmp(params->port_params[0].mac_addr, zero, sizeof(zero)), 0);
+  EXPECT_EQ(memcmp(params->port_params[1].mac_addr, mac, sizeof(mac)), 0);
+  ASSERT_EQ(ut_ffmpeg_put(handle), 0);
+}
+
+TEST_F(FfmpegMtlCommonTest, AMacThatIsNotSixOctetsFails) {
+  for (const char* mac : {"02:4d:39:00:01", "02:4d:39:00:01:0a:00", "02-4d-39-00-01-0a",
+                          "02:4d:39:00:01:0g", "02:4d:39:00:01:0a ", ""}) {
+    SCOPED_TRACE(mac);
+    ut_ffmpeg_reset();
+    StDevArgs args = {};
+    args.port[MTL_PORT_P] = const_cast<char*>("0000:01:00.0");
+    args.mac[MTL_PORT_P] = const_cast<char*>(mac);
+    int idx = -1;
+    EXPECT_EQ(ut_ffmpeg_get(&args, &idx), nullptr);
+  }
+}
+
+TEST_F(FfmpegMtlCommonTest, SharedHandleRejectsDifferentOptIns) {
+  StDevArgs first = {};
+  first.port[MTL_PORT_P] = const_cast<char*>("0000:01:00.0");
+  int idx = -1;
+  mtl_handle handle = ut_ffmpeg_get(&first, &idx);
+  ASSERT_NE(handle, nullptr);
+  StDevArgs shm = first;
+  shm.ptp_shm = 1;
+  EXPECT_EQ(ut_ffmpeg_get(&shm, &idx), nullptr);
+  StDevArgs high = first;
+  high.tasklet_priority_high = 1;
+  EXPECT_EQ(ut_ffmpeg_get(&high, &idx), nullptr);
+  StDevArgs mac = first;
+  mac.mac[MTL_PORT_P] = const_cast<char*>("02:4d:39:00:01:0a");
+  EXPECT_EQ(ut_ffmpeg_get(&mac, &idx), nullptr);
+  ASSERT_EQ(ut_ffmpeg_put(handle), 0);
+}

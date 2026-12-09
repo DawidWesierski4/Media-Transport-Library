@@ -226,6 +226,34 @@
        0,                                                                                  \
        MTL_FFMPEG_RL_BURST_SIZE_MAX,                                                       \
        DEC},                                                                               \
+      {"ptp_shm",                                                                          \
+       "PTP time of the host PF from the ivshmem page, MTL_FLAG_PTP_SHM",                  \
+       OFFSET(devArgs.ptp_shm),                                                            \
+       AV_OPT_TYPE_BOOL,                                                                   \
+       {.i64 = 0},                                                                         \
+       0,                                                                                  \
+       1,                                                                                  \
+       DEC},                                                                               \
+      {"tasklet_priority_high",                                                            \
+       "Windows: scheduler lcores at a high thread priority",                              \
+       OFFSET(devArgs.tasklet_priority_high),                                              \
+       AV_OPT_TYPE_BOOL,                                                                   \
+       {.i64 = 0},                                                                         \
+       0,                                                                                  \
+       1,                                                                                  \
+       DEC},                                                                               \
+      {"mac",                                                                              \
+       "MAC address of p_port in place of the NIC address, aa:bb:cc:dd:ee:ff",             \
+       OFFSET(devArgs.mac[MTL_PORT_P]),                                                    \
+       AV_OPT_TYPE_STRING,                                                                 \
+       {.str = NULL},                                                                      \
+       .flags = DEC},                                                                      \
+      {"r_mac",                                                                            \
+       "MAC address of r_port in place of the NIC address, aa:bb:cc:dd:ee:ff",             \
+       OFFSET(devArgs.mac[MTL_PORT_R]),                                                    \
+       AV_OPT_TYPE_STRING,                                                                 \
+       {.str = NULL},                                                                      \
+       .flags = DEC},                                                                      \
       {"ptp_enable",                                                                       \
        "enable built-in MTL PTP client",                                                   \
        OFFSET(devArgs.ptp_enable),                                                         \
@@ -500,6 +528,34 @@
        0,                                                                                  \
        MTL_FFMPEG_RL_BURST_SIZE_MAX,                                                       \
        ENC},                                                                               \
+      {"ptp_shm",                                                                          \
+       "PTP time of the host PF from the ivshmem page, MTL_FLAG_PTP_SHM",                  \
+       OFFSET(devArgs.ptp_shm),                                                            \
+       AV_OPT_TYPE_BOOL,                                                                   \
+       {.i64 = 0},                                                                         \
+       0,                                                                                  \
+       1,                                                                                  \
+       ENC},                                                                               \
+      {"tasklet_priority_high",                                                            \
+       "Windows: scheduler lcores at a high thread priority",                              \
+       OFFSET(devArgs.tasklet_priority_high),                                              \
+       AV_OPT_TYPE_BOOL,                                                                   \
+       {.i64 = 0},                                                                         \
+       0,                                                                                  \
+       1,                                                                                  \
+       ENC},                                                                               \
+      {"mac",                                                                              \
+       "MAC address of p_port in place of the NIC address, aa:bb:cc:dd:ee:ff",             \
+       OFFSET(devArgs.mac[MTL_PORT_P]),                                                    \
+       AV_OPT_TYPE_STRING,                                                                 \
+       {.str = NULL},                                                                      \
+       .flags = ENC},                                                                      \
+      {"r_mac",                                                                            \
+       "MAC address of r_port in place of the NIC address, aa:bb:cc:dd:ee:ff",             \
+       OFFSET(devArgs.mac[MTL_PORT_R]),                                                    \
+       AV_OPT_TYPE_STRING,                                                                 \
+       {.str = NULL},                                                                      \
+       .flags = ENC},                                                                      \
       {"ptp_enable",                                                                       \
        "enable built-in MTL PTP client",                                                   \
        OFFSET(devArgs.ptp_enable),                                                         \
@@ -638,6 +694,9 @@ typedef struct StDevArgs {
   int video_migrate;
   /* only for an ice PF: the iavf PMD of a VF rejects the devarg */
   int rl_burst_size[MTL_PORT_MAX];
+  int ptp_shm;
+  int tasklet_priority_high;
+  char* mac[MTL_PORT_MAX];
 } StDevArgs;
 
 typedef struct StTxSessionPortArgs {

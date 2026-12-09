@@ -190,6 +190,13 @@ Give the same values to each input and output of one process:
    rate limiter of the ice PF of `-p_port` or `-r_port`, 64 to 2096128. 0, the
    default, keeps the NIC default. Give it only for an ice PF: the probe of a
    VF fails with it.
+1. `-ptp_shm 1`: MTL takes the PTP time of the host PF from the ivshmem page
+   of the VM (`MTL_FLAG_PTP_SHM`, doc/design.md section 5.4.3). Not with
+   `-ptp_enable 1`.
+1. `-tasklet_priority_high 1`: on Windows, the scheduler lcores run at a high
+   thread priority (`MTL_FLAG_TASKLET_PRIORITY_HIGH`).
+1. `-mac aa:bb:cc:dd:ee:ff`, `-r_mac aa:bb:cc:dd:ee:ff`: MTL gives `-p_port` or
+   `-r_port` this MAC address in place of the address of the NIC.
 
 The st20p output also has `-tx_copy_once 1`: it copies a frame into each frame
 buffer once, and after that it sends the same buffers again. Use it only for a
