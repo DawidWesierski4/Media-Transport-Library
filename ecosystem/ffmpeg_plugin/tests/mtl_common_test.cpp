@@ -1736,3 +1736,91 @@ TEST_F(FfmpegMtlCommonTest, FramePlanesRejectALineSizeOverIntMax) {
 
   EXPECT_EQ(mtl_st_frame_planes(&frame, data, linesize), AVERROR(EINVAL));
 }
+
+TEST_F(FfmpegMtlCommonTest, StFpsRationalIsTheExactRate) {
+  struct {
+    enum st_fps fps;
+    AVRational rate;
+  } cases[] = {
+      {ST_FPS_P59_94, {60000, 1001}},
+      {ST_FPS_P50, {50, 1}},
+      {ST_FPS_P29_97, {30000, 1001}},
+      {ST_FPS_P25, {25, 1}},
+      {ST_FPS_P119_88, {120000, 1001}},
+      {ST_FPS_P120, {120, 1}},
+      {ST_FPS_P100, {100, 1}},
+      {ST_FPS_P60, {60, 1}},
+      {ST_FPS_P30, {30, 1}},
+      {ST_FPS_P24, {24, 1}},
+      {ST_FPS_P23_98, {24000, 1001}},
+  };
+  for (const auto& test : cases) {
+    SCOPED_TRACE(test.fps);
+    ExpectRate(mtl_st_fps_rational(test.fps), test.rate);
+  }
+  EXPECT_LE(mtl_st_fps_rational(ST_FPS_MAX).num, 0);
+}
+
+TEST_F(FfmpegMtlCommonTest, FrameEpochIsTheTaiTimestampOrTheUnwrappedMediaClock) {
+  st_frame tai = LatencyFrame(ST10_TIMESTAMP_FMT_TAI, 1000000000, 1);
+  EXPECT_EQ(mtl_frame_epoch_ns(&tai, 1034000000), 1000000000u);
+  EXPECT_EQ(ut_ffmpeg_media_clk_to_tai_calls(), 0);
+
+  ut_ffmpeg_set_media_clk_tai(5000000000);
+  st_frame media_clk = LatencyFrame(ST10_TIMESTAMP_FMT_MEDIA_CLK, 12345, 1);
+  EXPECT_EQ(mtl_frame_epoch_ns(&media_clk, 5033800000), 5000000000u);
+  EXPECT_EQ(ut_ffmpeg_media_clk_anchor(), 5033800000u);
+  EXPECT_EQ(ut_ffmpeg_media_clk_ts(), 12345u);
+
+  st_frame none = LatencyFrame(ST10_TIMESTAMP_FMT_MEDIA_CLK, 0, 1);
+  EXPECT_EQ(mtl_frame_epoch_ns(&none, 5033800000), 0u);
+}
+
+/* 2026-12-09 is about 1.8e18 ns of TAI: the index must not overflow */
+TEST_F(FfmpegMtlCommonTest, RxPtsIsTheEpochIndexInTheFrameTimeBase) {
+  const AVRational fps = {30000, 1001};
+  const int64_t epoch = 54000000000ll;
+  const uint64_t tai_ns = 18000000000ull * 100100000; /* epoch * 1001e9 / 30000 */
+  int64_t last = -1;
+
+  EXPECT_EQ(mtl_rx_pts(&last, tai_ns, fps), epoch);
+  EXPECT_EQ(last, epoch);
+  EXPECT_EQ(mtl_rx_pts(&last, tai_ns + 33366667 + 4000, fps), epoch + 1);
+}
+
+TEST_F(FfmpegMtlCommonTest, RxPtsRoundsToTheNearestEpoch) {
+  const AVRational fps = {60000, 1001};
+  int64_t last = -1;
+
+  /* epoch 3 starts at 50.05 ms */
+  EXPECT_EQ(mtl_rx_pts(&last, 50050000 - 8000000, fps), 3);
+  last = -1;
+  EXPECT_EQ(mtl_rx_pts(&last, 50050000 + 8000000, fps), 3);
+}
+
+TEST_F(FfmpegMtlCommonTest, RxPtsOfALostFrameIsAGapNotALag) {
+  const AVRational fps = {25, 1};
+  int64_t last = -1;
+
+  EXPECT_EQ(mtl_rx_pts(&last, 40000000ull * 100, fps), 100);
+  EXPECT_EQ(mtl_rx_pts(&last, 40000000ull * 102, fps), 102);
+}
+
+TEST_F(FfmpegMtlCommonTest, RxPtsNeverRepeatsOrStepsBack) {
+  const AVRational fps = {25, 1};
+  int64_t last = -1;
+
+  EXPECT_EQ(mtl_rx_pts(&last, 40000000ull * 100, fps), 100);
+  EXPECT_EQ(mtl_rx_pts(&last, 40000000ull * 100, fps), 101);
+  EXPECT_EQ(mtl_rx_pts(&last, 40000000ull * 90, fps), 102);
+  EXPECT_EQ(mtl_rx_pts(&last, 40000000ull * 110, fps), 110);
+}
+
+TEST_F(FfmpegMtlCommonTest, RxPtsWithNoEpochCountsFrames) {
+  const AVRational fps = {25, 1};
+  int64_t last = -1;
+
+  EXPECT_EQ(mtl_rx_pts(&last, 0, fps), 0);
+  EXPECT_EQ(mtl_rx_pts(&last, 0, fps), 1);
+  EXPECT_EQ(mtl_rx_pts(&last, 0, fps), 2);
+}

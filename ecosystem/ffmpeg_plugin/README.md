@@ -147,6 +147,12 @@ FFmpeg holds a frame, MTL cannot receive into it: when the stat dump shows
 `busy drop frame`, give more frames with `-fb_cnt` (3 to 16, default 3).
 `-zero_copy 0` copies each frame into a new packet.
 
+The pts of an st20p input is the epoch index of the frame (`-ts_mode epoch`,
+the default): the RTP timestamp of the frame in the time base 1/fps. A lost
+frame is a gap in the pts, so the input does not fall behind the other inputs
+of the process. A frame with no timestamp, a repeated pts or a pts that steps
+back gets the last pts + 1. `-ts_mode counter` gives the frame count.
+
 Give `-latency_stat 1` to an st20p input to log its latency each stat period
 (`-stat_period`, 10 seconds by default), in one line for each input:
 

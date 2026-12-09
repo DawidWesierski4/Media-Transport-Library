@@ -628,6 +628,11 @@ void mtl_st20p_rx_ref_hold(MtlSt20pRxRef* ref, struct st_frame* frame);
 void mtl_st20p_rx_frame_free(void* opaque, uint8_t* data);
 void mtl_st20p_rx_ref_close(MtlSt20pRxRef* ref);
 /* The planes of frame in the form of av_image_copy(); 4 planes at most */
+AVRational mtl_st_fps_rational(enum st_fps fps);
+/* The epoch of frame in TAI ns, its media clock unwrapped at now_ns; 0 if none */
+uint64_t mtl_frame_epoch_ns(const struct st_frame* frame, uint64_t now_ns);
+/* The pts of a frame in 1/fps: its epoch index, else *last_pts + 1; always > *last_pts */
+int64_t mtl_rx_pts(int64_t* last_pts, uint64_t epoch_ns, AVRational fps);
 int mtl_st_frame_planes(const struct st_frame* frame, uint8_t* data[4], int linesize[4]);
 /* The first set rate of avg, codec and real, else 1/time_base if MTL supports it */
 AVRational mtl_stream_framerate(AVRational avg, AVRational codec, AVRational real,

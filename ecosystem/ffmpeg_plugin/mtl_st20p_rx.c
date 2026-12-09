@@ -22,6 +22,9 @@
 #include <mtl_gpu_direct/gpu.h>
 #endif /* MTL_GPU_DIRECT_ENABLED */
 
+#define MTL_ST20P_RX_TS_EPOCH (0)
+#define MTL_ST20P_RX_TS_COUNTER (1)
+
 typedef struct MtlSt20pDemuxerContext {
   const AVClass* class; /**< Class for private options. */
 
@@ -44,6 +47,8 @@ typedef struct MtlSt20pDemuxerContext {
   int zero_copy;
 
   int64_t frame_counter;
+  int ts_mode;
+  int64_t last_pts;
   int latency_stat;
   MtlLatencyStat latency;
 
@@ -122,6 +127,9 @@ static int mtl_st20p_read_header(AVFormatContext* ctx) {
     err(ctx, "%s, frame rate %0.2f is not supported\n", __func__, av_q2d(s->framerate));
     return AVERROR(EINVAL);
   }
+  /* -fps 59.94 parses to 2997/50: the epoch index needs the exact rate */
+  s->framerate = mtl_st_fps_rational(ops_rx.fps);
+  s->last_pts = -1;
   /* transport_fmt is hardcode now */
   pix_fmt = s->pixel_format;
   pix_fmt_desc = av_pix_fmt_desc_get(pix_fmt);
@@ -269,8 +277,7 @@ static int mtl_st20p_read_header(AVFormatContext* ctx) {
 }
 
 static void mtl_st20p_latency_stat(AVFormatContext* ctx, MtlSt20pDemuxerContext* s,
-                                   const struct st_frame* frame) {
-  uint64_t now_ns = mtl_ptp_read_time(s->dev_handle);
+                                   const struct st_frame* frame, uint64_t now_ns) {
   char line[160];
 
   mtl_latency_stat_add(&s->latency, frame, now_ns);
@@ -284,6 +291,8 @@ static int mtl_st20p_read_packet(AVFormatContext* ctx, AVPacket* pkt) {
   MtlSt20pDemuxerContext* s = ctx->priv_data;
   int ret = 0;
   struct st_frame* frame;
+  uint64_t now_ns = 0;
+  int64_t pts;
 
   dbg("%s(%d), start\n", __func__, s->idx);
 
@@ -305,7 +314,13 @@ static int mtl_st20p_read_packet(AVFormatContext* ctx, AVPacket* pkt) {
     return AVERROR(EIO);
   }
   dbg(ctx, "%s(%d), st20p_rx_get_frame: %p\n", __func__, s->idx, frame);
-  if (s->latency_stat) mtl_st20p_latency_stat(ctx, s, frame);
+  if (s->latency_stat || (s->ts_mode == MTL_ST20P_RX_TS_EPOCH))
+    now_ns = mtl_ptp_read_time(s->dev_handle);
+  if (s->latency_stat) mtl_st20p_latency_stat(ctx, s, frame, now_ns);
+  if (s->ts_mode == MTL_ST20P_RX_TS_COUNTER)
+    pts = s->frame_counter;
+  else
+    pts = mtl_rx_pts(&s->last_pts, mtl_frame_epoch_ns(frame, now_ns), s->framerate);
   if (frame->data_size != ctx->packet_size) {
     err(ctx, "%s(%d), unexpected frame size received: %" PRId64 " (%u expected)\n",
         __func__, s->idx, frame->data_size, ctx->packet_size);
@@ -323,7 +338,8 @@ static int mtl_st20p_read_packet(AVFormatContext* ctx, AVPacket* pkt) {
     }
     pkt->data = pkt->buf->data;
     pkt->size = ctx->packet_size;
-    pkt->pts = pkt->dts = s->frame_counter++;
+    pkt->pts = pkt->dts = pts;
+    s->frame_counter++;
     return 0;
   }
 
@@ -338,7 +354,8 @@ static int mtl_st20p_read_packet(AVFormatContext* ctx, AVPacket* pkt) {
   mtl_memcpy(pkt->data, frame->addr[0], ctx->packet_size);
   st20p_rx_put_frame(s->rx_handle, frame);
 
-  pkt->pts = pkt->dts = s->frame_counter++;
+  pkt->pts = pkt->dts = pts;
+  s->frame_counter++;
   dbg(ctx, "%s(%d), frame counter %" PRId64 "\n", __func__, s->idx, pkt->pts);
   return 0;
 }
@@ -408,6 +425,33 @@ static const AVOption mtl_st20p_rx_options[] = {
      3,
      16,
      DEC},
+    {"ts_mode",
+     "pts of a frame: epoch (its epoch index, so a lost frame is a gap) or counter",
+     OFFSET(ts_mode),
+     AV_OPT_TYPE_INT,
+     {.i64 = MTL_ST20P_RX_TS_EPOCH},
+     MTL_ST20P_RX_TS_EPOCH,
+     MTL_ST20P_RX_TS_COUNTER,
+     DEC,
+     "ts_mode"},
+    {"epoch",
+     "the epoch index of the frame timestamp",
+     0,
+     AV_OPT_TYPE_CONST,
+     {.i64 = MTL_ST20P_RX_TS_EPOCH},
+     0,
+     0,
+     DEC,
+     "ts_mode"},
+    {"counter",
+     "the frame count",
+     0,
+     AV_OPT_TYPE_CONST,
+     {.i64 = MTL_ST20P_RX_TS_COUNTER},
+     0,
+     0,
+     DEC,
+     "ts_mode"},
     {"zero_copy",
      "give the MTL frame to FFmpeg with no copy, it goes back to MTL when FFmpeg frees "
      "it",

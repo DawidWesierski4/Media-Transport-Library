@@ -110,6 +110,57 @@ int mtl_st_frame_planes(const struct st_frame* frame, uint8_t* data[4], int line
   return 0;
 }
 
+AVRational mtl_st_fps_rational(enum st_fps fps) {
+  switch (fps) {
+    case ST_FPS_P59_94:
+      return (AVRational){60000, 1001};
+    case ST_FPS_P50:
+      return (AVRational){50, 1};
+    case ST_FPS_P29_97:
+      return (AVRational){30000, 1001};
+    case ST_FPS_P25:
+      return (AVRational){25, 1};
+    case ST_FPS_P119_88:
+      return (AVRational){120000, 1001};
+    case ST_FPS_P120:
+      return (AVRational){120, 1};
+    case ST_FPS_P100:
+      return (AVRational){100, 1};
+    case ST_FPS_P60:
+      return (AVRational){60, 1};
+    case ST_FPS_P30:
+      return (AVRational){30, 1};
+    case ST_FPS_P24:
+      return (AVRational){24, 1};
+    case ST_FPS_P23_98:
+      return (AVRational){24000, 1001};
+    default:
+      return (AVRational){0, 1};
+  }
+}
+
+uint64_t mtl_frame_epoch_ns(const struct st_frame* frame, uint64_t now_ns) {
+  if (!frame->timestamp) return 0;
+  if (frame->tfmt == ST10_TIMESTAMP_FMT_TAI) return frame->timestamp;
+  return st10_media_clk_to_tai(now_ns, (uint32_t)frame->timestamp,
+                               ST10_VIDEO_SAMPLING_RATE_90K);
+}
+
+int64_t mtl_rx_pts(int64_t* last_pts, uint64_t epoch_ns, AVRational fps) {
+  int64_t pts = *last_pts + 1;
+
+  if (epoch_ns && (fps.num > 0) && (fps.den > 0)) {
+    /* round(epoch_ns * num / (den * 1e9)), split at the second so it cannot overflow */
+    uint64_t sec_frames = epoch_ns / NS_PER_S * (uint64_t)fps.num;
+    uint64_t div = (uint64_t)fps.den * NS_PER_S;
+    uint64_t rest = sec_frames % fps.den * NS_PER_S + epoch_ns % NS_PER_S * fps.num;
+    int64_t epoch = (int64_t)(sec_frames / fps.den + (rest + div / 2) / div);
+    if (epoch > *last_pts) pts = epoch;
+  }
+  *last_pts = pts;
+  return pts;
+}
+
 #ifdef CLOCK_TAI
 #define MTL_FFMPEG_TAI_CLOCK CLOCK_TAI
 #else
@@ -275,13 +326,9 @@ void mtl_latency_stat_add(MtlLatencyStat* stat, const struct st_frame* frame,
   uint64_t epoch_ns;
 
   if (!stat->period_start_ns) stat->period_start_ns = now_ns;
-  if (!frame->timestamp || !frame->receive_timestamp) return;
-
-  if (frame->tfmt == ST10_TIMESTAMP_FMT_TAI)
-    epoch_ns = frame->timestamp;
-  else
-    epoch_ns = st10_media_clk_to_tai(now_ns, (uint32_t)frame->timestamp,
-                                     ST10_VIDEO_SAMPLING_RATE_90K);
+  if (!frame->receive_timestamp) return;
+  epoch_ns = mtl_frame_epoch_ns(frame, now_ns);
+  if (!epoch_ns) return;
 
   mtl_latency_sample((int64_t)(frame->receive_timestamp - epoch_ns), stat->frames,
                      &stat->first_pkt_sum_ns, &stat->first_pkt_min_ns,
