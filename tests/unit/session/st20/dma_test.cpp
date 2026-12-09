@@ -159,3 +159,22 @@ TEST_F(St20RxDmaRedundantTest, StalledEngineSkewedPortsFlushOncePerNewerFrame) {
   feed(0, 4000, MTL_SESSION_PORT_P);
   EXPECT_EQ(frames_received(), 1) << "frame 1000 completes once its copies do";
 }
+
+/* The DMA lender of a session belongs to a device of its scheduler. Another scheduler
+ * runs on another CPU, and its sessions use another device: a moved session left its
+ * copies on the old device, whose completions then counted on a lender of another
+ * session. So a session with a DMA lender stays on its scheduler. */
+TEST_F(St20RxDmaTest, ASessionWithADmaLenderDoesNotMigrate) {
+  EXPECT_FALSE(ut20_can_migrate(ctx_));
+}
+
+class St20RxNoDmaMigrateTest : public St20RxBaseTest {
+ protected:
+  int num_port() const override {
+    return 1;
+  }
+};
+
+TEST_F(St20RxNoDmaMigrateTest, ASessionWithNoDmaCanMigrate) {
+  EXPECT_TRUE(ut20_can_migrate(ctx_));
+}

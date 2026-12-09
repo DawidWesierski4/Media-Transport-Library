@@ -277,6 +277,9 @@ uint64_t ut20_stat_snapshot_pkts_received(const ut20_test_ctx* ctx);
  * is submitted, and never while the engine is stalled. */
 void ut20_ctx_enable_dma(ut20_test_ctx* ctx);
 void ut20_dma_set_stalled(ut20_test_ctx* ctx, bool stalled);
+/* rx_video_session_can_migrate() of the session: may the admin move it to another
+ * scheduler */
+bool ut20_can_migrate(ut20_test_ctx* ctx);
 /* End the current burst as the RX tasklet does (submit queued copies), then run one
  * rv_pkt_rx_tasklet() pass, which reaps completions with no packets to receive. */
 void ut20_rx_tasklet_pass(ut20_test_ctx* ctx);
