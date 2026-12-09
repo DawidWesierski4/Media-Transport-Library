@@ -311,7 +311,7 @@ static int mtl_st20p_read_packet(AVFormatContext* ctx, AVPacket* pkt) {
 
   if (!frame) {
     info(ctx, "%s(%d), st20p_rx_get_frame timeout\n", __func__, s->idx);
-    return AVERROR(EIO);
+    return mtl_rx_no_frame(&ctx->interrupt_callback);
   }
   dbg(ctx, "%s(%d), st20p_rx_get_frame: %p\n", __func__, s->idx, frame);
   if (s->latency_stat || (s->ts_mode == MTL_ST20P_RX_TS_EPOCH))

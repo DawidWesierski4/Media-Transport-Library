@@ -688,6 +688,9 @@ AVRational mtl_st_fps_rational(enum st_fps fps);
 uint64_t mtl_frame_epoch_ns(const struct st_frame* frame, uint64_t now_ns);
 /* The pts of a frame in 1/fps: its epoch index, else *last_pts + 1; always > *last_pts */
 int64_t mtl_rx_pts(int64_t* last_pts, uint64_t epoch_ns, AVRational fps);
+/* The read_packet return of a live input that got no frame in its block timeout:
+ * EAGAIN, so FFmpeg reads again, or AVERROR_EXIT once FFmpeg wants to stop. */
+int mtl_rx_no_frame(const AVIOInterruptCB* interrupt);
 int mtl_st_frame_planes(const struct st_frame* frame, uint8_t* data[4], int linesize[4]);
 /* The first set rate of avg, codec and real, else 1/time_base if MTL supports it */
 AVRational mtl_stream_framerate(AVRational avg, AVRational codec, AVRational real,

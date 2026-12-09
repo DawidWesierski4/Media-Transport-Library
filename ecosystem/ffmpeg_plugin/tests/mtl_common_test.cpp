@@ -1930,3 +1930,23 @@ TEST_F(FfmpegMtlCommonTest, RlBurstSizeOutOfTheIceRangeFails) {
     ASSERT_EQ(ut_ffmpeg_put(handle), 0);
   }
 }
+
+static int g_interrupted;
+
+static int InterruptCallback(void* opaque) {
+  return *static_cast<int*>(opaque);
+}
+
+TEST_F(FfmpegMtlCommonTest, NoFrameOfALiveInputMakesFfmpegReadAgain) {
+  g_interrupted = 0;
+  AVIOInterruptCB cb = {InterruptCallback, &g_interrupted};
+  EXPECT_EQ(mtl_rx_no_frame(&cb), AVERROR(EAGAIN));
+  AVIOInterruptCB none = {nullptr, nullptr};
+  EXPECT_EQ(mtl_rx_no_frame(&none), AVERROR(EAGAIN));
+}
+
+TEST_F(FfmpegMtlCommonTest, NoFrameAfterAnInterruptStopsTheInput) {
+  g_interrupted = 1;
+  AVIOInterruptCB cb = {InterruptCallback, &g_interrupted};
+  EXPECT_EQ(mtl_rx_no_frame(&cb), AVERROR_EXIT);
+}

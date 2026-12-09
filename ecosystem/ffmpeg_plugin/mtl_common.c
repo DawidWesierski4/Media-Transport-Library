@@ -146,6 +146,12 @@ uint64_t mtl_frame_epoch_ns(const struct st_frame* frame, uint64_t now_ns) {
                                ST10_VIDEO_SAMPLING_RATE_90K);
 }
 
+int mtl_rx_no_frame(const AVIOInterruptCB* interrupt) {
+  if (interrupt && interrupt->callback && interrupt->callback(interrupt->opaque))
+    return AVERROR_EXIT;
+  return AVERROR(EAGAIN);
+}
+
 int64_t mtl_rx_pts(int64_t* last_pts, uint64_t epoch_ns, AVRational fps) {
   int64_t pts = *last_pts + 1;
 
