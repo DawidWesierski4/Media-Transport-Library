@@ -591,7 +591,7 @@ static void ptp_result_reset(struct mt_ptp_impl* ptp) {
   ptp->expect_result_avg = 0;
   ptp->expect_correct_result_avg = 0;
   ptp->expect_t2_t1_delta_avg = 0;
-  ptp->expect_t2_t1_delta_avg = 0;
+  ptp->expect_t4_t3_delta_avg = 0;
 }
 
 static int ptp_sync_expect_result(struct mt_ptp_impl* ptp) {
