@@ -9,7 +9,7 @@ stop() {
 case ${1:-status} in
 start)
 	stop
-	setsid /usr/bin/python3 "$(dirname "$0")/compliance_loop.py" --rx localhost --interval "${INTERVAL:-300}" --seconds 1 >>$D/logs/compliance.log 2>&1 </dev/null &
+	setsid /usr/bin/python3 $D/app/compliance_loop.py --rx localhost --interval ${INTERVAL:-300} --seconds 1 >>$D/logs/compliance.log 2>&1 </dev/null &
 	echo $! >$P
 	echo "started $(cat $P)"
 	;;

@@ -137,10 +137,7 @@ def main():
                 lost=s["rtp_lost"],
                 gbps=s["packets_per_s"] * 1322 * 8 / 1e9,
                 verdict="pass" if s.get("ok") else "fail",
-                detail=(
-                    f"{(s['timestamp_source'] or '?').split(' ')[0]} timestamps, "
-                    f"{round(s['packets_per_s'])} of {a.pps} pkt/s, drops {s.get('drops')}"
-                ),
+                detail=f"{(s['timestamp_source'] or '?').split(' ')[0]} timestamps, {round(s['packets_per_s'])} of {a.pps} pkt/s, drops {s.get('drops')}",
             )
         else:
             res["detail"] = "capture failed: " + (r.stderr or r.stdout)[-160:].replace(

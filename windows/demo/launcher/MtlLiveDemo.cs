@@ -84,7 +84,7 @@ static class MtlLiveDemo {
         string edge = Environment.ExpandEnvironmentVariables(@"%ProgramFiles(x86)%\Microsoft\Edge\Application\msedge.exe");
         if (!File.Exists(edge)) edge = Environment.ExpandEnvironmentVariables(@"%ProgramFiles%\Microsoft\Edge\Application\msedge.exe");
         string profile = Path.Combine(DemoDir, "..", "edge-profile");
-        Process.Start(new ProcessStartInfo(edge, "--app=" + Url + " --user-data-dir=\"" + Path.GetFullPath(profile) +
+        Process.Start(new ProcessStartInfo(edge, "--app=" + Url + "?lite --user-data-dir=\"" + Path.GetFullPath(profile) +
             "\" --start-maximized --no-first-run --no-default-browser-check --disable-features=Translate") { UseShellExecute = false });
         Thread.Sleep(2500);
     }

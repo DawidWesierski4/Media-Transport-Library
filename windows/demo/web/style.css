@@ -148,3 +148,91 @@ svg.idle .pe { opacity: .3; }
 .pa-seg.pay { background: linear-gradient(90deg, #1b4e8f, #338ced); }
 .pa-total { margin-top: 8px; font-size: 13px; font-variant-numeric: tabular-nums; }
 .pa-note { margin-top: 6px; font-size: 12px; color: var(--text-secondary); line-height: 1.45; }
+
+/* ---- pipeline view in the style of the MTL-MXL ST 2022-7 demo ---- */
+body.in-pipe { background: #0a0e14; }
+body.in-pipe .kpis { display: none; }
+.view.p2 { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 4px 22px 6px; position: relative;
+  --q-bg: #0a0e14; --q-card: #141a22; --q-border: #2a3444; --q-text: #d0d8e0; --q-dim: #707c8c;
+  --q-p: #58a6ff; --q-r: #bc8cff; --q-g: #3fb950; --q-c: #79c0ff; }
+.view.p2::before { content: "MTL"; position: absolute; left: 50%; top: 56%; transform: translate(-50%, -50%); font-size: 420px; font-weight: 900;
+  color: rgba(88,166,255,0.025); letter-spacing: -20px; pointer-events: none; z-index: 0; }
+.p2 > * { position: relative; z-index: 1; }
+.p2-head { text-align: center; padding: 4px 0 10px; border-bottom: 1px solid #1c2430; margin: 0 18% 10px; }
+.p2-head h1 { margin: 0; font-size: 40px; font-weight: 800; letter-spacing: -0.5px; }
+.p2-mtl { background: linear-gradient(135deg, #58a6ff 0%, #79c0ff 50%, #58a6ff 100%); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.p2-win { background: linear-gradient(135deg, #bc8cff 0%, #d4b0ff 50%, #bc8cff 100%); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.p2-arrow { color: #4a5568; font-size: 30px; }
+.p2-std { margin-top: 6px; font-size: 19px; font-weight: 700; letter-spacing: 3px; background: linear-gradient(90deg, #3fb950, #79c0ff); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.p2-sub { margin-top: 6px; font-size: 13.5px; letter-spacing: 2.2px; color: var(--q-dim); }
+.p2-body { flex: 1; min-height: 0; display: grid; grid-template-columns: 330px 1fr 330px; gap: 22px; align-items: center; }
+.p2-col { display: flex; flex-direction: column; gap: 18px; }
+.p2-prev { background: rgba(20,26,34,0.85); border: 2px solid rgba(88,166,255,0.5); border-radius: 10px; padding: 12px 14px 10px;
+  box-shadow: 0 0 16px rgba(88,166,255,0.15), 0 4px 24px rgba(0,0,0,0.3); }
+.p2-prev.r { border-color: rgba(188,140,255,0.5); box-shadow: 0 0 16px rgba(188,140,255,0.15), 0 4px 24px rgba(0,0,0,0.3); }
+.p2-prev.g { border-color: rgba(63,185,80,0.6); box-shadow: 0 0 18px rgba(63,185,80,0.22), 0 4px 24px rgba(0,0,0,0.3); }
+.p2-prev h3 { margin: 0 0 9px; text-align: center; font-size: 13px; font-weight: 600; letter-spacing: 1.6px; color: #a8b3c0; }
+.p2-prev .pc { color: var(--q-p); } .p2-prev .rc { color: var(--q-r); }
+.p2-img { position: relative; aspect-ratio: 16/9; background: #000; border-radius: 4px; overflow: hidden; }
+.p2-img img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.p2-cap { position: absolute; left: 0; right: 0; bottom: 0; padding: 12px 8px 4px; font-size: 11px; color: #e6edf3;
+  background: linear-gradient(transparent, rgba(0,0,0,.8)); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.p2-meta { margin-top: 7px; text-align: center; font-size: 11.5px; color: var(--q-dim); }
+.p2-center { display: flex; flex-direction: column; align-items: center; min-height: 0; gap: 10px; }
+.p2-dots { display: flex; gap: 22px; font-size: 13px; color: #a8b3c0; align-items: center; }
+.p2-dots .d { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: #4a5568; margin-right: 7px; }
+.p2-dots .d.ok { background: var(--q-g); box-shadow: 0 0 6px var(--q-g); } .p2-dots .d.bad { background: #f85149; }
+.p2-upd { font-family: "Cascadia Mono", Consolas, monospace; color: var(--q-dim); font-size: 12px; }
+.p2-pill { border: 1.5px solid rgba(63,185,80,0.7); background: rgba(63,185,80,0.08); color: #56d364; border-radius: 8px;
+  padding: 9px 26px; font-size: 15px; font-weight: 600; box-shadow: 0 0 18px rgba(63,185,80,0.18); }
+.p2-pill.warn { border-color: rgba(210,153,34,.8); color: #e3b341; background: rgba(210,153,34,.08); box-shadow: 0 0 18px rgba(210,153,34,.15); }
+.p2-pill.off { border-color: #3a4a5e; color: var(--q-dim); background: transparent; box-shadow: none; }
+.p2-pill .ico { margin-right: 6px; }
+#pipe-svg { width: 100%; flex: 1; min-height: 0; max-height: 470px; }
+.q-zone { fill: rgba(20,26,34,0.35); stroke: #2f3b4c; stroke-width: 1; stroke-dasharray: 4 3; }
+.q-zt { fill: #8fa3b8; font-size: 13px; font-weight: 600; text-anchor: middle; letter-spacing: .4px; }
+.q-node { fill: #141c28; stroke-width: 1.6; }
+.q-node.p { stroke: var(--q-p); filter: drop-shadow(0 0 5px rgba(88,166,255,.35)); }
+.q-node.r { stroke: var(--q-r); filter: drop-shadow(0 0 5px rgba(188,140,255,.35)); }
+.q-node.big { stroke: #5ce882; stroke-width: 2; filter: drop-shadow(0 0 8px rgba(63,185,80,.45)); }
+.q-t { fill: #e6edf3; font-size: 10.5px; font-weight: 700; text-anchor: middle; }
+.q-t.big { font-size: 12.5px; }
+.q-s { fill: var(--q-dim); font-size: 7.6px; text-anchor: middle; }
+.q-s.pcol { fill: var(--q-p); font-weight: 600; } .q-s.rcol { fill: var(--q-r); font-weight: 600; }
+.q-g { fill: var(--q-g); font-size: 8px; font-weight: 600; text-anchor: middle; }
+.q-ok { fill: var(--q-g); font-size: 8px; font-weight: 700; text-anchor: middle; font-family: "Cascadia Mono", Consolas, monospace; }
+.q-ok.off { fill: var(--q-dim); }
+.q-xs { fill: var(--q-dim); font-size: 6.5px; text-anchor: middle; }
+.q-mono { font-family: "Cascadia Mono", Consolas, monospace; font-size: 7.6px; }
+.q-mono.c { text-anchor: middle; } .q-mono.big { font-size: 9px; font-weight: 700; }
+.q-div { stroke: #2a3444; stroke-width: 1; stroke-dasharray: 3 2; }
+.q-flow { fill: none; stroke-width: 1.8; }
+.p2.idle .pk { display: none; } .p2.idle .q-flow { opacity: .35; }
+.p2-chips { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; }
+.p2-chip { display: flex; align-items: center; gap: 8px; background: var(--q-card); border: 1px solid var(--q-border); border-radius: 8px;
+  padding: 7px 12px; font-size: 12px; color: #c9d1d9; max-width: 470px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.p2-chip .k { font-size: 10px; font-weight: 800; padding: 2px 6px; border-radius: 4px; color: #0a0e14; }
+.p2-chip .k.ptp { background: var(--q-r); } .p2-chip .k.cap { background: #39c5cf; } .p2-chip .k.ebu { background: #d29922; } .p2-chip .k.dsa { background: #f0883e; }
+.p2-kpis { display: grid; grid-template-columns: repeat(8, 1fr); gap: 10px; width: 100%; }
+.p2-kpis > div { background: var(--q-card); border: 1px solid var(--q-border); border-radius: 8px; padding: 9px 6px 7px; text-align: center; min-width: 0; }
+.p2-kpis label { display: block; font-size: 10px; letter-spacing: 1.2px; color: var(--q-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.p2-kpis b { display: block; margin-top: 4px; font-size: 24px; font-weight: 600; color: var(--q-c); font-family: "Cascadia Mono", Consolas, monospace; }
+.p2-kpis small { display: block; margin-top: 2px; font-size: 10px; color: #5c6876; font-family: "Cascadia Mono", Consolas, monospace; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* p2 spacing: the diagram takes the free height, the chips wrap */
+.p2-body { align-items: stretch; }
+.p2-col { justify-content: center; }
+.p2-center { justify-content: space-between; padding: 2px 0 4px; }
+#pipe-svg { max-height: none; flex: 1 1 auto; }
+.p2-chip { white-space: normal; max-width: 620px; line-height: 1.35; }
+.p2-head { margin-bottom: 4px; padding-bottom: 8px; }
+/* p2: one compact block in the middle, as in the MXL demo */
+.p2-center { justify-content: center; gap: 14px; }
+#pipe-svg { flex: none; width: 100%; height: auto; aspect-ratio: 3 / 1; }
+.p2-head { margin-bottom: 0; }
+.p2-body { align-items: center; }
+.p2-chip .k.jmp { background: #f85149; color: #fff; }
+/* lite mode (dashboard shown inside a VM): nothing moves */
+html.lite .pk { display: none !important; }
+html.lite .pe.dashed { animation: none; }
+html.lite * { transition: none !important; }
+html.lite .p2-pill, html.lite .q-node, html.lite .p2-prev { filter: none !important; box-shadow: none !important; }

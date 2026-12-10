@@ -76,6 +76,10 @@
       <div class="chart" id="ch-lat"></div>
     </div>
     <div class="card">
+      <div class="card-h">Stalls · RX NIC drops per stat dump <span class="legend" id="stall-sum"></span></div>
+      <div class="chart" id="ch-stall"></div>
+    </div>
+    <div class="card">
       <div class="card-h">One core: scheduler round time <span class="legend"><span class="sw s1"></span>TX <span class="sw s2"></span>RX</span></div>
       <div class="chart" id="ch-loop"></div>
     </div>
@@ -86,10 +90,63 @@
   </aside>
 </main>
 
-<main class="view pipe" id="view-pipe" hidden>
-  <div class="card pipe-card">
-    <div class="card-h">End-to-end pipeline · where the video goes <span class="legend"><span class="sw s1"></span>TX path <span class="sw s2"></span>RX path <span class="sw s3"></span>wire copy <span class="sw s4 dash"></span>PTP</span></div>
-    <svg id="pipe-svg" viewBox="0 0 1600 640" preserveAspectRatio="xMidYMid meet"></svg>
+<main class="view p2" id="view-pipe" hidden>
+  <div class="p2-head">
+    <h1><span class="p2-mtl">Intel Media Transport Library</span> <span class="p2-arrow">&#x27A4;</span> <span class="p2-win">Windows 11</span></h1>
+    <div class="p2-std" id="p2-std-t">15 × UHD SMPTE ST 2110-20</div>
+    <div class="p2-sub">FFMPEG + MTL · RATE-LIMIT PACING · PTP · INTEL DSA OFFLOAD</div>
+  </div>
+  <div class="p2-body">
+    <aside class="p2-col">
+      <div class="p2-prev p">
+        <h3>TX VF 01:00.0 <span class="pc">● 8 STREAMS</span></h3>
+        <div class="p2-img"><img id="p2-tx0" alt=""><span class="p2-cap" id="p2-tx0-t"></span></div>
+        <div class="p2-meta">source clip · looped in RAM</div>
+      </div>
+      <div class="p2-prev r">
+        <h3>TX VF 02:00.0 <span class="rc">● 7 STREAMS</span></h3>
+        <div class="p2-img"><img id="p2-tx1" alt=""><span class="p2-cap" id="p2-tx1-t"></span></div>
+        <div class="p2-meta">source clip · looped in RAM</div>
+      </div>
+    </aside>
+    <section class="p2-center">
+      <div class="p2-dots">
+        <span><i class="d" id="p2d-tx"></i>Sender</span><span><i class="d" id="p2d-rx"></i>Receiver</span>
+        <span><i class="d" id="p2d-ptp"></i>PTP</span><span><i class="d" id="p2d-dsa"></i>DSA</span>
+        <span><i class="d" id="p2d-cap"></i>Capture</span><span class="p2-upd" id="p2-upd">Updated: –</span>
+      </div>
+      <div class="p2-pill" id="p2-pill"><span class="ico">&#x25C9;</span> <span id="p2-pill-t">waiting for the streams</span></div>
+      <svg id="pipe-svg" viewBox="0 0 900 300" preserveAspectRatio="xMidYMid meet"></svg>
+      <div class="p2-chips">
+        <div class="p2-chip"><b class="k ptp">PTP</b><span id="p2c-ptp">–</span></div>
+        <div class="p2-chip"><b class="k cap">CAP</b><span id="p2c-cap">–</span></div>
+        <div class="p2-chip"><b class="k ebu">EBU</b><span id="p2c-ebu">–</span></div>
+        <div class="p2-chip"><b class="k dsa">DSA</b><span id="p2c-dsa">–</span></div>
+        <div class="p2-chip"><b class="k jmp">JUMPS</b><span id="p2c-jmp">–</span></div>
+      </div>
+      <div class="p2-kpis">
+        <div><label>TX THROUGHPUT</label><b id="p2k-tx">–</b><small id="p2k-tx2"></small></div>
+        <div><label>RX THROUGHPUT</label><b id="p2k-rx">–</b><small id="p2k-rx2"></small></div>
+        <div><label>RX FRAMES/SEC</label><b id="p2k-fps">–</b><small id="p2k-fps2"></small></div>
+        <div><label>EPOCH → 1ST PKT</label><b id="p2k-lat">–</b><small id="p2k-lat2"></small></div>
+        <div><label>FRAME IN APP</label><b id="p2k-app">–</b><small id="p2k-app2"></small></div>
+        <div><label>PTP OFFSET</label><b id="p2k-ptp">–</b><small id="p2k-ptp2"></small></div>
+        <div><label>TX CORE ROUND</label><b id="p2k-txr">–</b><small id="p2k-txr2"></small></div>
+        <div><label>RX CORE ROUND</label><b id="p2k-rxr">–</b><small id="p2k-rxr2"></small></div>
+      </div>
+    </section>
+    <aside class="p2-col">
+      <div class="p2-prev g">
+        <h3>RX OUTPUT · VF 01:00.0</h3>
+        <div class="p2-img"><img id="p2-rx0" alt=""><span class="p2-cap" id="p2-rx0-t"></span></div>
+        <div class="p2-meta">live JPEG RX preview</div>
+      </div>
+      <div class="p2-prev g">
+        <h3>RX OUTPUT · VF 02:00.0</h3>
+        <div class="p2-img"><img id="p2-rx1" alt=""><span class="p2-cap" id="p2-rx1-t"></span></div>
+        <div class="p2-meta">live JPEG RX preview</div>
+      </div>
+    </aside>
   </div>
 </main>
 

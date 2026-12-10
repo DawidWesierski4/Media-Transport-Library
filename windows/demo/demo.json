@@ -1,0 +1,78 @@
+{
+  "workdir": "C:\\mtl\\demo",
+  "media": "C:\\mtl\\demo\\media",
+  "ffmpeg": "",
+  "streams": 10,
+  "width": 3840,
+  "height": 2160,
+  "fps": "30000/1001",
+  "group_base": "239.151.2.",
+  "udp_base": 20000,
+  "tile_fps": 0,
+  "tile_w": 480,
+  "tile_h": 270,
+  "dev_options": {
+    "ptp_enable": 1,
+    "sch_session_quota": 60,
+    "dedicated_sys_lcore": 1,
+    "rxtx_simd_512": 1,
+    "stat_period": 2,
+    "nb_rx_desc": 4096,
+    "video_migrate": 0
+  },
+  "rx_options": [
+    "-zero_copy",
+    "1",
+    "-fb_cnt",
+    "6",
+    "-ts_mode",
+    "epoch",
+    "-thread_queue_size",
+    "4",
+    "-timeout_s",
+    "30"
+  ],
+  "tx": {
+    "host": "10.211.117.54",
+    "lcores": "9-12",
+    "ports": [
+      {
+        "bdf": "0000:01:00.0",
+        "ip": "192.168.151.21"
+      },
+      {
+        "bdf": "0000:02:00.0",
+        "ip": "192.168.151.22"
+      }
+    ],
+    "dev_extra": {}
+  },
+  "rx": {
+    "lcores": "9-12",
+    "ports": [
+      {
+        "bdf": "0000:01:00.0",
+        "ip": "192.168.151.31"
+      },
+      {
+        "bdf": "0000:02:00.0",
+        "ip": "192.168.151.32"
+      }
+    ],
+    "dev_extra": {
+      "dma_dev": "0000:03:00.0"
+    }
+  },
+  "loop_frames": 120,
+  "dll_dirs": [],
+  "watchdog": {
+    "enabled": true,
+    "min_fps": 15,
+    "bad_s": 120,
+    "grace_s": 180
+  },
+  "unicast": true,
+  "multicast_streams": [
+    0
+  ]
+}

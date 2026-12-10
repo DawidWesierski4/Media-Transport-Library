@@ -46,6 +46,26 @@ function lineChart(el, series, opt = {}) {
   svg.onmouseleave = () => { xh.setAttribute("visibility", "hidden"); tip.style.display = "none"; };
 }
 
+// ------------------------------------------------------------ stall bars (one bar per stat dump)
+function barChart(el, t, y, opt = {}) {
+  const w = el.clientWidth || 400, h = el.clientHeight || 92, padL = 44, padR = 10, padT = 6, padB = 16;
+  const v = y.map((x) => (x == null || isNaN(x) ? 0 : x));
+  if (!v.length) { el.innerHTML = `<svg viewBox="0 0 ${w} ${h}"><text class="axis" x="${w / 2}" y="${h / 2}" text-anchor="middle">waiting for data…</text></svg>`; return; }
+  const hi = Math.max(opt.min || 1, ...v), bw = Math.max(1, (w - padL - padR) / v.length - 1);
+  const X = (i) => padL + i * ((w - padL - padR) / v.length), Y = (x) => padT + (1 - x / hi) * (h - padT - padB);
+  let g = [0, hi / 2, hi].map((x) => `<line class="gridline" x1="${padL}" x2="${w - padR}" y1="${Y(x)}" y2="${Y(x)}"/><text class="axis" x="${padL - 6}" y="${Y(x) + 3}" text-anchor="end">${fmtShort(x)}</text>`).join("");
+  g += `<text class="axis" x="${padL}" y="${h - 3}">-${Math.round(((t[t.length - 1] || 0) - (t[0] || 0)) / 60000)} min</text><text class="axis" x="${w - padR}" y="${h - 3}" text-anchor="end">now</text>`;
+  const bars = v.map((x, i) => (x > 0 ? `<rect x="${X(i).toFixed(1)}" y="${Y(x).toFixed(1)}" width="${bw.toFixed(1)}" height="${(Y(0) - Y(x)).toFixed(1)}" rx="1" fill="${x >= (opt.bad || 1e9) ? "var(--critical)" : opt.color}"><title>${new Date(t[i]).toLocaleTimeString()}: ${fmtInt(x)}</title></rect>` : "")).join("");
+  el.innerHTML = `<svg viewBox="0 0 ${w} ${h}">${g}${bars}</svg>`;
+}
+function stallStats(st, winMs = 600000) {
+  if (!st || !st.hist || !st.hist.drops) return null;
+  const t = st.hist.t, d = st.hist.drops, now = t[t.length - 1] || 0;
+  let n = 0, worst = 0, last = null;
+  d.forEach((x, i) => { if (t[i] >= now - winMs && x > 10000) { n++; worst = Math.max(worst, x); last = t[i]; } });
+  return { n, worst, last, now };
+}
+
 // ------------------------------------------------------------ video wall
 function buildWall(streams) {
   const wall = $("wall"); wall.innerHTML = "";
@@ -82,9 +102,10 @@ function refreshTiles() {
 
 // ------------------------------------------------------------ state
 function coreText(st) {
-  const sch = (st.sch || []).filter((s) => s.tasklets > 1 || s.loop > 500).sort((a, b) => b.loop - a.loop)[0];
-  if (!sch) return "1 CPU core";
-  return `1 CPU core · lcore ${sch.lcore} · round ${fmt(sch.loop / 1000, 2)} µs`;
+  const b = (st.sch || []).filter((s) => s.tasklets > 1 || s.loop > 500).sort((a, b) => b.loop - a.loop);
+  if (!b.length) return "1 CPU core";
+  if (b.length > 1) return `${b.length} CPU cores · lcore ${b.map((s) => s.lcore).join("+")} · round ${b.map((s) => fmt(s.loop / 1000, 2)).join(" / ")} µs`;
+  return `1 CPU core · lcore ${b[0].lcore} · round ${fmt(b[0].loop / 1000, 2)} µs`;
 }
 function series(st, key) { return { t: st ? st.hist.t : [], y: st ? st.hist[key] : [] }; }
 
@@ -137,6 +158,9 @@ function render() {
   const pT = series(tx, "ptp"), pR = series(rx, "ptp");
   lineChart($("ch-ptp"), [{ name: "TX", color: C1, ...pT }, { name: "RX", color: C2, ...pR }], { symmetric: true, zero: true, robust: true, unit: "ns", tick: (v) => fmtShort(v) });
   lineChart($("ch-lat"), [{ name: "RX", color: C2, t: series(rx, "lat").t, y: series(rx, "lat").y.map((v) => (v != null && Math.abs(v) < 1e6 ? v : null)) }], { min: 0, robust: true, unit: "µs", tick: (v) => fmtShort(v) });
+  barChart($("ch-stall"), rx.hist.t, rx.hist.drops || [], { color: C2, bad: 100000, min: 1000 });
+  const ss = stallStats(rx);
+  if (ss) $("stall-sum").textContent = `${ss.n} jumps / 10 min · worst ${fmtShort(ss.worst)} pkts`;
   lineChart($("ch-loop"), [{ name: "TX", color: C1, ...series(tx, "loop") }, { name: "RX", color: C2, ...series(rx, "loop") }], { min: 0, unit: "µs", tick: (v) => fmt(v / 1000, 1) });
 
   // Compliance
@@ -151,7 +175,15 @@ function render() {
   }
   const run = rx.running ? `running since ${new Date(rx.started).toLocaleTimeString()}` : rx.phase;
   $("foot-r").textContent = `receiver: ${run}${rx.message ? " · " + rx.message : ""} · sender: ${tx ? (tx.running ? "running" : tx.phase) : "offline"}`;
+  const tools = [...(rx.stall_tools || []).map((t) => `${t} on RX`), ...((tx && tx.stall_tools) || []).map((t) => `${t} on TX`)];
   const errs = [...(rx.errors || []), ...((tx && tx.errors) || [])];
+  if (tools.length || rx.recoveries) {
+    $("foot-l").textContent = (tools.length ? `⚠ ${tools.join(", ")}: this tool polls every CPU and stalls the MTL cores. Close it. ` : "") +
+      (rx.recoveries ? `↻ watchdog restarts: ${rx.recoveries}${rx.message ? " (" + rx.message + ")" : ""}` : "");
+    $("foot-l").style.color = tools.length ? "var(--warning)" : "";
+    return;
+  }
+  $("foot-l").style.color = "";
   $("foot-l").textContent = errs.length ? "last log error: " + errs[errs.length - 1].slice(0, 160) : "FFmpeg + MTL st20p · RL pacing · multicast · one MTL scheduler core per side";
 }
 
@@ -169,5 +201,11 @@ async function poll() {
 }
 $("btn-start").onclick = () => fetch("/api/start", { method: "POST" }).then(poll);
 $("btn-stop").onclick = () => fetch("/api/stop", { method: "POST" }).then(poll);
-poll(); setInterval(poll, 1000); setInterval(refreshTiles, 500); requestAnimationFrame(tickClock);
+// ?lite (the desktop app on the VM): no animation, slower updates. A VM has no GPU, so
+// each animated frame is drawn and RDP-encoded by the CPUs that also run MTL.
+const LITE = new URLSearchParams(location.search).has("lite");
+if (LITE) document.documentElement.classList.add("lite");
+poll(); setInterval(poll, LITE ? 2000 : 1000); setInterval(refreshTiles, LITE ? 1000 : 500);
+if (LITE) setInterval(() => { if (ptpClock) $("ptpclock").textContent = new Date(ptpClock.ns / 1e6 + (Date.now() - ptpClock.local)).toISOString().slice(11, 19); }, 1000);
+else requestAnimationFrame(tickClock);
 window.onresize = () => { fitWall(); render(); };

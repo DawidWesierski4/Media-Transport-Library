@@ -29,110 +29,141 @@
   }
   function set(id, t) { const e = document.getElementById(id); if (e && e.textContent !== t) e.textContent = t; }
 
-  // ---------------------------------------------------------------- pipeline
+  // ---------------------------------------------------------------- pipeline (MTL-MXL demo style)
+  const PC = "#58a6ff", RC = "#bc8cff", GC = "#3fb950", CC = "#79c0ff";
+  function pnode(x, y, w, h, cls, lines) {
+    let s = `<rect class="q-node ${cls}" x="${x}" y="${y}" width="${w}" height="${h}" rx="8"/>`;
+    lines.forEach(([t, c, id], i) => { s += `<text class="${c}" ${id ? `id="${id}"` : ""} x="${x + w / 2}" y="${y + 20 + i * 14}">${t}</text>`; });
+    return s;
+  }
+  function flow(d, color, n, dur, id = "") {
+    let s = `<path class="q-flow" ${id ? `id="${id}"` : ""} d="${d}" stroke="${color}" marker-end="url(#qa-${color.slice(1)})"/>`;
+    for (let i = 0; i < n; i++) s += `<circle class="pk" r="${i ? 2.2 : 3}" fill="${color}"><animateMotion dur="${dur}s" begin="-${(i * dur) / n}s" repeatCount="indefinite" path="${d}"/></circle>`;
+    return s;
+  }
+  const mono = (id, x, y, color, t = "") => `<text class="q-mono" id="${id}" x="${x}" y="${y}" fill="${color}">${t}</text>`;
   function buildPipeline() {
     const el = document.getElementById("pipe-svg");
-    const mk = [TXC, RXC, CAPC, PTPC].map((c) => `<marker id="ah-${c.slice(1)}" markerWidth="10" markerHeight="8" refX="9" refY="4" orient="auto"><polygon points="0 0,10 4,0 8" fill="${c}"/></marker>`).join("");
-    const y0 = 130, h = 170, cy = y0 + h / 2;
-    let s = `<defs>${mk}<clipPath id="tclip"><rect x="1434" y="${y0 + 40}" width="132" height="74" rx="6"/></clipPath>
-      <clipPath id="sclip"><rect x="34" y="${y0 + 40}" width="132" height="74" rx="6"/></clipPath></defs>`;
-    s += zone(10, 10, 645, 400, "SENDER · VM 123 · Windows 11", "FFmpeg + MTL from the MTL installer · E810 VFs");
-    s += zone(675, 10, 250, 400, "PROXMOX HOST pve", "Intel E810 100G · SR-IOV");
-    s += zone(945, 10, 645, 400, "RECEIVER · VM 124 · Windows 11", "FFmpeg + MTL · Intel DSA passed through");
-    s += zone(10, 430, 1580, 200, "LAB NETWORK · VLAN 151", "PTP grandmaster, IGMP snooping switch, wire capture, EBU LIST");
-    // sender
-    s += node(30, y0, 140, h, "NASA 4K clips", [], "n-clips");
-    s += `<image href="/poster/aurora_iss.jpg" x="34" y="${y0 + 40}" width="132" height="74" preserveAspectRatio="xMidYMid slice" clip-path="url(#sclip)"/>`;
-    s += node(196, y0, 140, h, "FFmpeg TX", ["loop + split", "wrapped_avframe", "15 × mtl_st20p"], "n-fftx");
-    s += node(362, y0, 150, h, "MTL TX", ["RFC 4175 convert", "rate-limit pacing"], "n-mtltx", "core");
-    s += node(540, y0 - 10, 100, 84, "VF 01:00.0", [], "n-txvf0", "vf");
-    s += node(540, y0 + 96, 100, 84, "VF 02:00.0", [], "n-txvf1", "vf");
-    // pve
-    s += node(700, y0 - 10, 200, h + 20, "E810 PF c9:00.0", ["VEB switch in the NIC", "port VLAN 151", "multicast replication"], "n-e810", "nic");
-    // receiver
-    s += node(960, y0 - 10, 100, 84, "VF 01:00.0", [], "n-rxvf0", "vf");
-    s += node(960, y0 + 96, 100, 84, "VF 02:00.0", [], "n-rxvf1", "vf");
-    s += node(1088, y0, 150, h, "MTL RX", ["15 sessions", "IGMP join"], "n-mtlrx", "core");
-    s += node(1088, y0 + h + 22, 150, 76, "Intel DSA", [], "n-dsa", "dsa");
-    s += node(1264, y0, 140, h, "FFmpeg RX", ["15 × mtl_st20p", "zero copy", "epoch pts"], "n-ffrx");
-    s += node(1430, y0, 140, h, "Dashboard", [], "n-dash");
-    s += `<image id="pipe-tile" href="" x="1434" y="${y0 + 40}" width="132" height="74" preserveAspectRatio="xMidYMid slice" clip-path="url(#tclip)"/>`;
-    // lab lane
-    s += node(250, 478, 260, 130, "PTP grandmaster", ["dev host ens35f0np0.151", "domain 99 · UDPv4 · 8 Sync/s"], "n-gm", "ptp");
-    s += node(680, 478, 240, 130, "Switch c6-arista", ["u28 / u29 · VLAN 151", "IGMP snooping + querier"], "n-sw");
-    s += node(1000, 478, 250, 130, "Wire capture", ["dev host E810 · netsniff-ng", "HW timestamps · 1 stream / 5 min"], "n-cap", "cap");
-    s += node(1300, 478, 260, 130, "EBU LIST", ["ST 2110-20 / -21 analysis", "VM 101"], "n-ebu", "cap");
-    // edges, data path
-    s += edge("e1", `M170,${cy} L196,${cy}`, TXC, false, 2, 0.8);
-    s += edge("e2", `M336,${cy} L362,${cy}`, TXC, false, 2, 0.8);
-    s += edge("e3a", `M512,${cy} C525,${cy} 525,${y0 + 32} 540,${y0 + 32}`, TXC, false, 2, 0.8);
-    s += edge("e3b", `M512,${cy} C525,${cy} 525,${y0 + 138} 540,${y0 + 138}`, TXC, false, 2, 0.8);
-    s += edge("e4a", `M640,${y0 + 32} C670,${y0 + 32} 670,${cy - 30} 700,${cy - 30}`, TXC, false, 3, 1.0);
-    s += edge("e4b", `M640,${y0 + 138} C670,${y0 + 138} 670,${cy + 30} 700,${cy + 30}`, TXC, false, 3, 1.0);
-    s += edge("e5a", `M900,${cy - 30} C930,${cy - 30} 930,${y0 + 32} 960,${y0 + 32}`, RXC, false, 3, 1.0);
-    s += edge("e5b", `M900,${cy + 30} C930,${cy + 30} 930,${y0 + 138} 960,${y0 + 138}`, RXC, false, 3, 1.0);
-    s += edge("e6a", `M1060,${y0 + 32} C1075,${y0 + 32} 1075,${cy} 1088,${cy}`, RXC, false, 2, 0.8);
-    s += edge("e6b", `M1060,${y0 + 138} C1075,${y0 + 138} 1075,${cy} 1088,${cy}`, RXC, false, 2, 0.8);
-    s += edge("e7", `M1238,${cy} L1264,${cy}`, RXC, false, 2, 0.8);
-    s += edge("e8", `M1404,${cy} L1430,${cy}`, RXC, false, 2, 0.8);
-    s += edge("e-dsa", `M1163,${y0 + h} L1163,${y0 + h + 22}`, RXC, false, 1, 0.6);
-    // wire copy and capture
-    s += edge("e-up", `M800,${y0 + h + 10} L800,478`, CAPC, false, 3, 1.4);
-    s += edge("e-cap", `M920,543 L1000,543`, CAPC, false, 2, 1.0);
-    s += edge("e-ebu", `M1250,543 L1300,543`, CAPC, false, 2, 1.0);
-    // PTP
-    s += edge("e-ptp-sw", `M510,543 L680,543`, PTPC, true);
-    s += edge("e-ptp-tx", `M380,478 C380,420 437,360 437,${y0 + h}`, PTPC, true);
-    s += edge("e-ptp-rx", `M510,505 L560,455 L1076,455 L1076,${y0 + h - 12} L1088,${y0 + h - 12}`, PTPC, true);
-    // edge labels
-    s += label("l-tx", 590, y0 - 42, TXC, "pl big") + label("l-tx2", 590, y0 - 22, TXC);
-    s += label("l-rx", 1010, y0 - 42, RXC, "pl big") + label("l-rx2", 1010, y0 - 22, RXC);
-    s += label("l-up", 812, 352, CAPC, "pl left") + label("l-up2", 812, 368, CAPC, "pl left") + label("l-ptp-tx", 448, 410, PTPC, "pl left") + label("l-ptp-rx", 590, 447, PTPC, "pl left");
+    let s = `<defs>${[PC, RC, GC, CC].map((c) => `<marker id="qa-${c.slice(1)}" markerWidth="8" markerHeight="7" refX="7" refY="3.5" orient="auto"><polygon points="0 0,8 3.5,0 7" fill="${c}"/></marker>`).join("")}
+      <clipPath id="qc1"><rect x="244" y="128" width="64" height="36" rx="3"/></clipPath><clipPath id="qc2"><rect x="318" y="128" width="64" height="36" rx="3"/></clipPath>
+      <clipPath id="qc3"><rect x="556" y="226" width="68" height="26" rx="3"/></clipPath><clipPath id="qc4"><rect x="766" y="200" width="68" height="26" rx="3"/></clipPath></defs>`;
+    s += `<rect class="q-zone" x="6" y="6" width="420" height="288" rx="10"/><text class="q-zt" x="216" y="26">Sender · VM 123</text>`;
+    s += `<rect class="q-zone" x="474" y="6" width="420" height="288" rx="10"/><text class="q-zt" x="684" y="26">Receiver · VM 124</text>`;
+    // sender: two FFmpeg TX groups (one per VF) into the one MTL TX core
+    s += pnode(22, 52, 120, 76, "p", [["FFmpeg TX", "q-t"], ["VF 01:00.0 · 8 streams", "q-s pcol"], ["loop · wrapped_avframe", "q-s"], ["● ACTIVE", "q-ok", "q-ptx0"]]);
+    s += pnode(22, 172, 120, 76, "r", [["FFmpeg TX", "q-t"], ["VF 02:00.0 · 7 streams", "q-s rcol"], ["loop · wrapped_avframe", "q-s"], ["● ACTIVE", "q-ok", "q-ptx1"]]);
+    s += `<rect class="q-node big" id="q-mtltx" x="232" y="40" width="162" height="232" rx="10"/>`;
+    s += `<text class="q-t big" x="313" y="62">MTL TX</text><text class="q-s" x="313" y="77">DPDK · ST 2110-20 · Windows</text>`;
+    s += `<text class="q-g" x="313" y="92">Rate-limit pacing</text>` + mono("q-txcore", 313, 108, "#d0d8e0").replace('class="q-mono"', 'class="q-mono c"');
+    s += `<image id="q-th1" href="/poster/aurora_iss.jpg" x="244" y="128" width="64" height="36" preserveAspectRatio="xMidYMid slice" clip-path="url(#qc1)"/>`;
+    s += `<image id="q-th2" href="/poster/earth_iss.jpg" x="318" y="128" width="64" height="36" preserveAspectRatio="xMidYMid slice" clip-path="url(#qc2)"/>`;
+    s += `<text class="q-xs" x="276" y="174">VF 01</text><text class="q-xs" x="350" y="174">VF 02</text>`;
+    s += `<line x1="244" y1="186" x2="382" y2="186" class="q-div"/>`;
+    s += `<text class="q-t" x="313" y="206">RFC 4175 build</text><text class="q-s" x="313" y="221">YCbCr 4:2:2 10-bit · BPM</text>`;
+    s += mono("q-txfps", 313, 240, CC).replace('class="q-mono"', 'class="q-mono c big"') + mono("q-txround", 313, 258, CC).replace('class="q-mono"', 'class="q-mono c"');
+    s += flow("M142,90 C185,90 190,120 232,120", PC, 2, 1.1) + flow("M142,210 C185,210 190,190 232,190", RC, 2, 1.1);
+    s += mono("q-l-p", 187, 72, CC).replace('class="q-mono"', 'class="q-mono c"') + mono("q-l-r", 187, 236, CC).replace('class="q-mono"', 'class="q-mono c"');
+    // the wire: E810 VF to VF
+    s += flow("M394,156 L500,156", GC, 4, 1.0, "q-wire");
+    s += `<circle cx="447" cy="156" r="3.2" fill="${GC}"/>`;
+    s += mono("q-l-w1", 447, 116, GC, "E810 VF → VF").replace('class="q-mono"', 'class="q-mono c"');
+    s += mono("q-l-w2", 447, 130, GC).replace('class="q-mono"', 'class="q-mono c"') + mono("q-l-w3", 447, 144, GC).replace('class="q-mono"', 'class="q-mono c"');
+    s += mono("q-l-w4", 447, 176, CC, "VLAN 151 multicast").replace('class="q-mono"', 'class="q-mono c"') + mono("q-l-w5", 447, 190, CC, "239.151.2.1 – 15").replace('class="q-mono"', 'class="q-mono c"');
+    // receiver: the one MTL RX core with DSA, then FFmpeg RX
+    s += `<rect class="q-node big" id="q-mtlrx" x="500" y="40" width="180" height="232" rx="10"/>`;
+    s += `<text class="q-t big" x="590" y="62">MTL RX</text><text class="q-s" x="590" y="77">15 sessions · IGMP join</text>`;
+    s += `<text class="q-g" x="590" y="92">One scheduler core</text>` + mono("q-rxcore", 590, 108, "#d0d8e0").replace('class="q-mono"', 'class="q-mono c"');
+    s += mono("q-rxround", 590, 124, CC).replace('class="q-mono"', 'class="q-mono c"');
+    s += `<line x1="590" y1="132" x2="590" y2="160" stroke="${CC}" stroke-width="1.6" marker-end="url(#qa-${CC.slice(1)})" opacity=".8"/>`;
+    s += `<circle class="pk" r="2.4" fill="${CC}"><animateMotion dur="0.9s" repeatCount="indefinite" path="M590,132 L590,160"/></circle>`;
+    s += `<line x1="512" y1="170" x2="668" y2="170" class="q-div"/>`;
+    s += `<text class="q-t" x="590" y="190">Intel DSA</text><text class="q-s" x="590" y="205">DMA payload copy · 0000:03:00.0</text>`;
+    s += mono("q-dsa", 590, 220, CC).replace('class="q-mono"', 'class="q-mono c big"');
+    s += `<image id="q-th3" href="" x="556" y="226" width="68" height="26" preserveAspectRatio="xMidYMid slice" clip-path="url(#qc3)"/>`;
+    s += flow("M680,156 L750,156", GC, 2, 0.9);
+    s += mono("q-l-c", 715, 146, CC, "zero copy").replace('class="q-mono"', 'class="q-mono c"');
+    s += `<rect class="q-node big" id="q-ffrx" x="750" y="70" width="130" height="172" rx="10"/>`;
+    s += `<text class="q-t big" x="815" y="92">FFmpeg RX</text><text class="q-s" x="815" y="107">15 × mtl_st20p inputs</text>`;
+    s += `<line x1="815" y1="114" x2="815" y2="134" stroke="${CC}" stroke-width="1.6" marker-end="url(#qa-${CC.slice(1)})" opacity=".8"/>`;
+    s += `<text class="q-t" x="815" y="152">Consumer</text><text class="q-s" x="815" y="166">epoch pts · 480×270 tiles</text>`;
+    s += mono("q-rxfps", 815, 182, CC).replace('class="q-mono"', 'class="q-mono c"') + mono("q-e2e", 815, 196, CC).replace('class="q-mono"', 'class="q-mono c"');
+    s += `<image id="q-th4" href="" x="766" y="200" width="68" height="26" preserveAspectRatio="xMidYMid slice" clip-path="url(#qc4)"/>`;
     el.innerHTML = s;
   }
 
   function updatePipeline(st) {
     const rx = st.self, tx = st.peer_json ? st.peer_json.self : null;
     const running = !!(rx.running || (tx && tx.running));
-    document.getElementById("pipe-svg").classList.toggle("idle", !running);
-    const sch = (x) => (x && x.sch ? [...x.sch].sort((a, b) => b.loop - a.loop)[0] : null);
+    document.getElementById("view-pipe").classList.toggle("idle", !running);
+    const top = (x) => (x && x.sch ? [...x.sch].sort((a, b) => b.loop - a.loop)[0] : null);
     const port = (x, k, dir) => (x && x.ports && x.ports[k] ? x.ports[k][dir] / 1000 : null);
-    const nStreams = (rx.streams || []).length;
-    const count = (side, bdf) => ((side && side.streams) || []).filter((s) => s.port === bdf).length;
-    const fpsAvg = (x) => { const v = Object.values((x && x.sessions) || {}).map((s) => s.fps || 0); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null; };
-    set("n-clips-m", "8 clips · 120 frames"); set("n-clips-m2", "in RAM · looped");
-    set("n-fftx-m", tx ? `${f1(fpsAvg(tx), 2)} fps avg` : "offline"); set("n-fftx-m2", "");
-    const ts = sch(tx), rs = sch(rx);
-    set("n-mtltx-m", ts ? `1 core · lcore ${ts.lcore}` : "–"); set("n-mtltx-m2", ts ? `round ${f1(ts.loop / 1000, 2)} µs` : "");
-    set("n-txvf0-m", `${f1(port(tx, "0", "tx"), 1)} Gb/s`); set("n-txvf0-m2", `${count(tx, "0000:01:00.0")} streams · .21`);
-    set("n-txvf1-m", `${f1(port(tx, "1", "tx"), 1)} Gb/s`); set("n-txvf1-m2", `${count(tx, "0000:02:00.0")} streams · .22`);
-    const gbps = tx ? tx.rate_gbps : rx.rate_gbps;
-    set("n-e810-m", `${f1((gbps * 1e9) / (PKT_BYTES * 8) / 1e6, 2)} M packets/s`); set("n-e810-m2", "VF → VF on the NIC");
-    set("n-rxvf0-m", `${f1(port(rx, "0", "rx"), 1)} Gb/s`); set("n-rxvf0-m2", `${count(rx, "0000:01:00.0")} streams · .31`);
-    set("n-rxvf1-m", `${f1(port(rx, "1", "rx"), 1)} Gb/s`); set("n-rxvf1-m2", `${count(rx, "0000:02:00.0")} streams · .32`);
-    set("n-mtlrx-m", rs ? `1 core · lcore ${rs.lcore}` : "–"); set("n-mtlrx-m2", rs ? `round ${f1(rs.loop / 1000, 2)} µs` : "");
-    const dmaC = Object.values(rx.dma || {}).reduce((a, d) => a + d.completed, 0);
-    set("n-dsa-m", rx.dma_dev ? `${f1(dmaC / 2 / 1e6, 1)} M copies/s` : "off"); set("n-dsa-m2", "DMA payload copy");
+    const fps = (x) => { const v = Object.values((x && x.sessions) || {}).map((s) => s.fps || 0); return v.length ? { avg: v.reduce((a, b) => a + b, 0) / v.length, min: Math.min(...v), max: Math.max(...v) } : null; };
     const lat = Object.values(rx.latency || {}).filter((l) => l.frames > 0 && Math.abs(l.first_avg) < 1e6);
-    const la = (k) => (lat.length ? lat.reduce((a, l) => a + l[k], 0) / lat.length : null);
-    set("n-ffrx-m", `${f1(fpsAvg(rx), 2)} fps avg`); set("n-ffrx-m2", la("app_avg") != null ? `in app ${f1(la("app_avg") / 1000, 1)} ms` : "");
-    set("n-dash-m", `${nStreams} live tiles`); set("n-dash-m2", "480 × 270, JPEG");
-    set("l-tx", tx ? `${f1(tx.rate_gbps, 1)} Gb/s` : "sender offline"); set("l-tx2", `${nStreams} × ST 2110-20 UHD · multicast`);
-    set("l-rx", `${f1(rx.rate_gbps, 1)} Gb/s`); set("l-rx2", la("first_avg") != null ? `epoch → first packet ${fi(la("first_avg"))} µs` : "");
-    set("l-up", "uplink 100G:"); set("l-up2", "a copy of each joined group");
+    const agg = (k, f) => (lat.length ? f(...lat.map((l) => l[k])) : null);
+    const mean = (...a) => a.reduce((x, y) => x + y, 0) / a.length;
+    const ts = top(tx), rs = top(rx), tf = fps(tx), rf = fps(rx);
+    const gbps = tx ? tx.rate_gbps : rx.rate_gbps, mpps = (gbps * 1e9) / (PKT_BYTES * 8) / 1e6;
+    const dmaC = Object.values(rx.dma || {}).reduce((a, d) => a + d.completed, 0) / 2;
+    const ptpOk = (x) => x && x.ptp && x.ptp.locked;
+    // svg texts
+    set("q-l-p", `${f1(port(tx, "0", "tx"))} Gb/s`); set("q-l-r", `${f1(port(tx, "1", "tx"))} Gb/s`);
+    set("q-txcore", ts ? `1 core · lcore ${ts.lcore}` : "–"); set("q-txfps", tf ? `${f1(tf.avg, 2)} fps` : "–"); set("q-txround", ts ? `round ${f1(ts.loop / 1000, 2)} µs` : "");
+    set("q-l-w2", `${f1(gbps)} Gbps`); set("q-l-w3", `${f1(mpps, 2)} M pkt/s`);
+    set("q-rxcore", rs ? `1 core · lcore ${rs.lcore}` : "–"); set("q-rxround", rs ? `round ${f1(rs.loop / 1000, 2)} µs` : "");
+    set("q-dsa", rx.dma_dev ? `${f1(dmaC / 1e6, 1)} M copies/s` : "off");
+    set("q-rxfps", rf ? `${f1(rf.avg, 2)} fps | ${f1(agg("app_avg", mean) / 1000, 1)} ms` : "–");
+    set("q-e2e", lat.length ? `E2E epoch→pkt ${fi(agg("first_avg", mean))} µs` : "");
+    for (const [id, ok] of [["q-ptx0", tx && tx.running], ["q-ptx1", tx && tx.running]]) { set(id, ok ? "● ACTIVE" : "● IDLE"); document.getElementById(id).classList.toggle("off", !ok); }
+    // previews: TX = the source clip of the first stream of each VF; RX = its live tile
+    const streams = rx.streams || [];
+    const first = (bdf) => streams.find((x) => x.port === bdf);
+    const now = Date.now();
+    [["0000:01:00.0", 0], ["0000:02:00.0", 1]].forEach(([bdf, i]) => {
+      const x = first(bdf); if (!x) return;
+      const tx_img = document.getElementById(`p2-tx${i}`), rx_img = document.getElementById(`p2-rx${i}`);
+      if (tx_img.dataset.clip !== x.clip) { tx_img.src = `/poster/${x.clip}.jpg`; tx_img.dataset.clip = x.clip; }
+      set(`p2-tx${i}-t`, `#${x.idx + 1} ${x.title} · ${x.group}`);
+      if (running) { const im = new Image(); im.onload = () => { rx_img.src = im.src; }; im.src = `/tile/${x.idx}.jpg?${now}`; }
+      const se = (rx.sessions || {})[String(x.idx)];
+      set(`p2-rx${i}-t`, `#${x.idx + 1} ${x.title}${se ? ` · ${f1(se.fps, 2)} fps` : ""}`);
+    });
+    if (running) { const t0 = first("0000:01:00.0"), t1 = first("0000:02:00.0");
+      if (t0) document.getElementById("q-th3").setAttribute("href", `/tile/${t0.idx}.jpg?${now}`);
+      if (t1) document.getElementById("q-th4").setAttribute("href", `/tile/${t1.idx}.jpg?${now}`); }
+    // status dots, pill, chips
+    const dot = (id, ok) => { const d = document.getElementById(id); d.className = "d " + (ok === null ? "" : ok ? "ok" : "bad"); };
+    dot("p2d-tx", tx ? !!tx.running : false); dot("p2d-rx", !!rx.running); dot("p2d-ptp", ptpOk(rx) && ptpOk(tx));
+    dot("p2d-dsa", rx.dma_dev ? dmaC > 0 : null);
+    const comp = st.compliance || [], cap = comp.find((c) => !String(c.detail || "").startsWith("EBU")), ebu = comp.find((c) => String(c.detail || "").startsWith("EBU"));
+    dot("p2d-cap", cap ? cap.verdict === "pass" : null);
+    set("p2-upd", `Updated: ${new Date().toLocaleTimeString()}`);
+    const pill = document.getElementById("p2-pill"), good = running && rf && rf.min > 28.5;
+    pill.className = "p2-pill " + (running ? (good ? "ok" : "warn") : "off");
+    const tools = [...(rx.stall_tools || []).map((t) => `${t} on RX`), ...((tx && tx.stall_tools) || []).map((t) => `${t} on TX`)];
+    if (tools.length) pill.className = "p2-pill warn";
+    const nb = (x) => ((x && x.sch) || []).filter((c) => c.loop > 500 || c.tasklets > 1).length;
+    const tc = Math.max(1, nb(tx)), rc = Math.max(1, nb(rx));
+    set("p2-std-t", `${streams.length || 15} × UHD SMPTE ST 2110-20 · ${tc} TX CORE${tc > 1 ? "S" : ""} · ${rc} RX CORE${rc > 1 ? "S" : ""}`);
+    set("q-rxcore", rx.sch ? (() => { const b = (rx.sch || []).filter((c) => c.loop > 500 || c.tasklets > 1); return b.length > 1 ? `${b.length} cores · lcore ${b.map((c) => c.lcore).join("+")}` : rs ? `1 core · lcore ${rs.lcore}` : "–"; })() : "–");
+    set("p2-pill-t", tools.length ? `⚠ ${tools.join(", ")} stalls the MTL cores — close it` : running ? `${streams.length} UHD streams live — ${f1(gbps)} Gb/s · ${tc} TX core / ${rc} RX cores${rx.recoveries ? ` · ↻ ${rx.recoveries}` : ""}` : "Streams stopped — press Start");
     const p = (x) => (x && x.ptp && x.ptp.delta_avg != null ? `${x.ptp.delta_avg > 0 ? "+" : ""}${fi(x.ptp.delta_avg)} ns` : "–");
-    set("l-ptp-tx", `PTP → TX ${p(tx)}`); set("l-ptp-rx", `PTP → RX ${p(rx)}`);
-    set("n-gm-m", rx.ptp && rx.ptp.gm ? rx.ptp.gm : "–"); set("n-gm-m2", rx.ptp && rx.ptp.locked ? "both clients locked" : "");
-    set("n-sw-m", "Po99 u28 ↔ u29"); set("n-sw-m2", "");
-    const comp = st.compliance || [];
-    const cap = comp.find((c) => !String(c.detail || "").startsWith("EBU")), ebu = comp.find((c) => String(c.detail || "").startsWith("EBU"));
-    set("n-cap-m", cap ? `${cap.stream} · ${cap.verdict}` : "waiting"); set("n-cap-m2", cap ? `${fi(cap.packets)} pkts · loss ${fi(cap.lost)}` : "");
-    set("n-ebu-m", ebu ? `${ebu.stream} · ${ebu.verdict}` : "waiting");
-    set("n-ebu-m2", ebu ? (String(ebu.detail).match(/VRX [^ ]+/) || [""])[0] + " · " + ((String(ebu.detail).match(/Cinst max \d+/) || [""])[0]) : "");
-    for (const [id, v] of [["n-cap", cap && cap.verdict], ["n-ebu", ebu && ebu.verdict]]) {
-      const g = document.getElementById(id); if (g) { g.classList.toggle("good", v === "pass"); g.classList.toggle("bad", v === "fail"); }
-    }
-    const t = document.getElementById("pipe-tile"); if (t && running) t.setAttribute("href", `/tile/0.jpg?${Date.now()}`);
+    set("p2c-ptp", `GM ${rx.ptp && rx.ptp.gm ? rx.ptp.gm : "–"} · domain 99 · TX ${p(tx)} · RX ${p(rx)}`);
+    set("p2c-cap", cap ? `netsniff-ng · ${cap.stream} · ${cap.verdict} · ${fi(cap.packets)} pkts · loss ${fi(cap.lost)}` : "netsniff-ng · waiting");
+    set("p2c-ebu", ebu ? `${ebu.stream} · ${String(ebu.detail).replace(/^EBU LIST [^:]*: ?/, "")}` : "EBU LIST · waiting");
+    set("p2c-dsa", rx.dma_dev ? `${rx.dma_dev} · ${f1(dmaC / 1e6, 1)} M copies/s · ${fi(Object.values(rx.dma || {}).reduce((a, d) => a + d.errors, 0))} errors` : "off");
+    const jt = rx.hist && rx.hist.drops ? rx.hist.t : [], jd = rx.hist && rx.hist.drops ? rx.hist.drops : [];
+    let jn = 0, jw = 0, jl = null; const jnow = jt[jt.length - 1] || 0;
+    jd.forEach((x, i) => { if (jt[i] >= jnow - 600000 && x > 10000) { jn++; jw = Math.max(jw, x); jl = jt[i]; } });
+    set("p2c-jmp", `${jn} stalls in 10 min (RX NIC drops > 10k per dump)${jn ? ` · worst ${fi(jw)} pkts · last ${Math.round((jnow - jl) / 1000)} s ago` : ""}${rx.recoveries ? ` · ↻ ${rx.recoveries} restarts` : ""}`);
+    // KPI tiles
+    set("p2k-tx", tx ? f1(tx.rate_gbps) : "–"); set("p2k-tx2", `VF01 ${f1(port(tx, "0", "tx"))} · VF02 ${f1(port(tx, "1", "tx"))}`);
+    set("p2k-rx", f1(rx.rate_gbps)); set("p2k-rx2", `VF01 ${f1(port(rx, "0", "rx"))} · VF02 ${f1(port(rx, "1", "rx"))}`);
+    set("p2k-fps", rf ? f1(rf.avg, 2) : "–"); set("p2k-fps2", rf ? `min ${f1(rf.min, 2)} / max ${f1(rf.max, 2)}` : "");
+    set("p2k-lat", lat.length ? fi(agg("first_avg", mean)) : "–"); set("p2k-lat2", lat.length ? `min ${fi(agg("first_min", Math.min))} / max ${fi(agg("first_max", Math.max))} µs` : "");
+    set("p2k-app", lat.length ? f1(agg("app_avg", mean) / 1000, 1) : "–"); set("p2k-app2", lat.length ? `min ${f1(agg("app_min", Math.min) / 1000, 1)} / max ${f1(agg("app_max", Math.max) / 1000, 1)} ms` : "");
+    set("p2k-ptp", rx.ptp && rx.ptp.delta_avg != null ? fi(rx.ptp.delta_avg) : "–"); set("p2k-ptp2", rx.ptp && rx.ptp.delta_min != null ? `min ${fi(rx.ptp.delta_min)} / max ${fi(rx.ptp.delta_max)} ns` : "");
+    set("p2k-txr", ts ? f1(ts.loop / 1000, 2) : "–"); set("p2k-txr2", ts ? `lcore ${ts.lcore} · ${ts.tasklets} tasklets` : "");
+    set("p2k-rxr", rs ? f1(rs.loop / 1000, 2) : "–"); set("p2k-rxr2", rs ? `lcore ${rs.lcore} · ${streams.length} sessions` : "");
   }
 
   // ---------------------------------------------------------------- flows
@@ -186,6 +217,7 @@
   function show(v) {
     cur = v;
     for (const n of views) { document.getElementById(`view-${n}`).hidden = n !== v; document.querySelector(`.tabs [data-view="${n}"]`).classList.toggle("on", n === v); }
+    document.body.classList.toggle("in-pipe", v === "pipe");
     if (v === "wall" && window.fitWall) window.fitWall();
     tick();
   }
