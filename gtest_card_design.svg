@@ -1,0 +1,177 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="1160" viewBox="0 0 1280 1160" role="img" aria-labelledby="title desc">
+  <title id="title">PR 1970: one gtest job per card, what does what</title>
+  <desc id="desc">Four columns follow an E810 job from the CI workflow, through gtest.sh, which prepares the hardware, and KahawaiTest --nic, which owns the support contract, to the test processes. Below them are the contract table, the rules, the results and what the change removed.</desc>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#455861"/></marker>
+    <style>
+      text {font-family: sans-serif; fill:#162c34}
+      .title {font-size:28px; font-weight:bold}
+      .sub {font-size:15px}
+      .k {font-size:13px; font-weight:bold; fill:#146451; letter-spacing:.5px}
+      .head {font-size:17px; font-weight:bold; fill:#fff}
+      .label {font-size:14px; font-weight:bold}
+      .body {font-size:13px}
+      .mono {font-family: monospace; font-size:12.5px}
+      .small {font-size:12px; fill:#3c5058}
+      .fail {fill:#a50e0e; font-weight:bold}
+      .box {fill:#fff; stroke:#9aabae}
+      .ci {fill:#455861} .sh {fill:#6b5a1e} .cpp {fill:#146451} .run {fill:#2c4f86}
+      .shbg {fill:#fbf6e6; stroke:#c9b46a} .cppbg {fill:#e2f5ee; stroke:#29816e} .runbg {fill:#e8eef9; stroke:#5d7fb8} .cibg {fill:#eef2f3; stroke:#8a9a9e}
+      .edge {fill:none; stroke:#455861; stroke-width:2; marker-end:url(#arrow)}
+      .rule {stroke:#cbd6d6}
+      .cell {fill:#fff; stroke:#cbd6d6}
+      .hcell {fill:#d5ebe4; stroke:#cbd6d6}
+    </style>
+  </defs>
+  <rect width="1280" height="1160" fill="#f7faf9"/>
+  <text class="k" x="20" y="30">MTL / PR #1970 / INTEGRATION TEST JOB</text>
+  <text class="title" x="20" y="64">One gtest job per card: what does what</text>
+  <text class="sub" x="20" y="90">Bash prepares the hardware. C++ owns the support contract and the processes. GoogleTest runs the cases and writes the results.</text>
+  <path class="rule" d="M20 106h1240"/>
+
+  <!-- column 1: CI -->
+  <rect class="cibg" x="20" y="122" width="290" height="440" rx="6"/>
+  <rect class="ci" x="20" y="122" width="290" height="34" rx="6"/>
+  <text class="head" x="34" y="145">1  CI job, runs-on: e810</text>
+  <text class="label" x="34" y="180">validate-host</text>
+  <text class="body" x="34" y="199">ICE driver, DMA, the build</text>
+  <text class="label" x="34" y="232">run-gtest action</text>
+  <text class="small" x="34" y="252">pull request:</text>
+  <text class="mono" x="34" y="270">gtest.sh e810 --pr</text>
+  <text class="small" x="34" y="292">nightly, one job per card, all cases:</text>
+  <text class="mono" x="34" y="310">gtest.sh e810</text><text class="small" x="150" y="310">e830 then e830_pf</text>
+  <text class="small" x="34" y="332">rl_pacing job and manual nightly:</text>
+  <text class="mono" x="34" y="350">+ --gtest_filter=...</text>
+  <text class="mono" x="34" y="380">--gtest_output=json:</text>
+  <text class="mono" x="34" y="396">  gtest-results/&lt;tag&gt;/gtest.json</text>
+  <text class="label" x="34" y="430">always</text>
+  <text class="body" x="34" y="449">task cleanup: kill the processes,</text>
+  <text class="body" x="34" y="466">isolate.sh --sweep</text>
+  <text class="label" x="34" y="498">nightly</text>
+  <text class="body" x="34" y="517">upload gtest-results/&lt;tag&gt;/: JSON</text>
+  <text class="body" x="34" y="534">files and gtest.log, system info</text>
+  <path class="edge" d="M312 262h20"/>
+
+  <!-- column 2: bash -->
+  <rect class="shbg" x="335" y="122" width="290" height="440" rx="6"/>
+  <rect class="sh" x="335" y="122" width="290" height="34" rx="6"/>
+  <text class="head" x="349" y="145">2  gtest.sh: Bash</text>
+  <text class="small" x="349" y="174">.github/scripts/gtest.sh, 129 lines</text>
+  <text class="label" x="349" y="202">1. Find the card</text>
+  <text class="body" x="349" y="220">2 ice PFs of one card, link up</text>
+  <text class="mono" x="349" y="237">mtl_nicctl.sh list up</text>
+  <text class="label" x="349" y="266">2. Verify the physical NIC</text>
+  <text class="body" x="349" y="284">KahawaiTest checks the PCI IDs:</text>
+  <text class="mono" x="349" y="301">--nic=e810 --list_plan</text>
+  <text class="label" x="349" y="330">3. Set up the hardware</text>
+  <text class="body" x="349" y="348">VF tag: use or make 2 VFs on each</text>
+  <text class="body" x="349" y="365">PF (create_tvf 2, vf_rss_lut)</text>
+  <text class="body" x="349" y="382">_pf tag: bind the 2 PFs to vfio-pci,</text>
+  <text class="body" x="349" y="399">pass them, give them back to ice</text>
+  <text class="label" x="349" y="428">4. Pass the PCI addresses</text>
+  <text class="mono" x="349" y="446">MTL_ISOLATE_SH=isolate.sh</text>
+  <text class="mono" x="349" y="463">KahawaiTest --nic=e810</text>
+  <text class="mono" x="349" y="480">  --port_list=A0,B0,A1,B1 | PF0,PF1</text>
+  <text class="body" x="349" y="512">No test names, retries or</text>
+  <text class="body" x="349" y="529">scheduling. Exit: KahawaiTest's;</text>
+  <text class="body" x="349" y="546">2 no such card; 3 host fault.</text>
+  <path class="edge" d="M627 470h20"/>
+
+  <!-- column 3: C++ -->
+  <rect class="cppbg" x="650" y="122" width="290" height="440" rx="6"/>
+  <rect class="cpp" x="650" y="122" width="290" height="34" rx="6"/>
+  <text class="head" x="664" y="145">3  KahawaiTest --nic: C++</text>
+  <text class="small" x="664" y="174">tests.cpp, test_runtime.cpp, cards.hpp</text>
+  <text class="label" x="664" y="202">1. Check the ports</text>
+  <text class="body" x="664" y="220">each PCI port is an e810, else exit 2</text>
+  <text class="label" x="664" y="249">2. The needs of each case</text>
+  <text class="body" x="664" y="267">MTL_NEEDS() and its setup: vf_pair</text>
+  <text class="body" x="664" y="284">(shared), cross_pf_quad (NoCtxTest)</text>
+  <text class="label" x="664" y="313">3. Decide</text>
+  <text class="body" x="664" y="331">not in the contract: left out, listed</text>
+  <text class="body" x="664" y="348">setup not in the ports: <tspan class="fail">FAIL</tspan>, no process</text>
+  <text class="body" x="664" y="365">MTL_TEST_NA of a contract feature:</text>
+  <text class="body" x="664" y="382"><tspan class="fail">FAIL</tspan>, not skip</text>
+  <text class="label" x="664" y="411">4. Narrow</text>
+  <text class="mono" x="664" y="429">--pr</text><text class="body" x="704" y="429">the kPrCases, vf_pair only</text>
+  <text class="mono" x="664" y="446">--gtest_filter</text><text class="body" x="784" y="446">for debugging</text>
+  <text class="label" x="664" y="475">5. Show it, change nothing</text>
+  <text class="mono" x="664" y="493">--list_plan</text>
+  <text class="body" x="664" y="510">each case, its setup, run / left</text>
+  <text class="body" x="664" y="527">out / fail and why; no mtl_init,</text>
+  <text class="body" x="664" y="544">no hardware setup</text>
+  <path class="edge" d="M942 200h20"/>
+
+  <!-- column 4: processes -->
+  <rect class="runbg" x="965" y="122" width="295" height="440" rx="6"/>
+  <rect class="run" x="965" y="122" width="295" height="34" rx="6"/>
+  <text class="head" x="979" y="145">4  Processes, one at a time</text>
+  <text class="small" x="979" y="174">each a fresh EAL; the NIC keeps its setup</text>
+  <rect class="box" x="979" y="186" width="267" height="62" rx="4"/>
+  <text class="label" x="991" y="205">Shared cases on vf_pair</text>
+  <text class="mono" x="991" y="223">--port_list=A0,A1</text>
+  <text class="small" x="991" y="240">a process per suite: 18, 288 cases</text>
+  <rect class="box" x="979" y="256" width="267" height="62" rx="4"/>
+  <text class="label" x="991" y="275">Shared cases on cross_pf_quad</text>
+  <text class="mono" x="991" y="293">--port_list=A0,B0,A1,B1</text>
+  <text class="small" x="991" y="310">St20p/St30p/St40p.redundant_stats</text>
+  <rect class="box" x="979" y="326" width="267" height="62" rx="4"/>
+  <text class="label" x="991" y="345">Shared cases on kernel_lo</text>
+  <text class="mono" x="991" y="363">--port_list=kernel:lo,kernel:lo</text>
+  <text class="small" x="991" y="380">the 41 St20p cases again, nightly</text>
+  <rect class="box" x="979" y="396" width="267" height="114" rx="4"/>
+  <text class="label" x="991" y="415">One NoCtxTest case each</text>
+  <text class="mono" x="991" y="433">--port_list=A0,B0,A1,B1</text>
+  <text class="small" x="991" y="451">42 cases, NOCTX_REQUIRE_STRICT=1</text>
+  <text class="small" x="991" y="469">16 isolated_cpus cases under</text>
+  <text class="small" x="991" y="485">isolate.sh, MTL_ISOLATE=require</text>
+  <text class="small" x="991" y="501">limit 2100 s for each process</text>
+  <text class="body" x="979" y="530">Output: gtest.&lt;n&gt;.&lt;setup&gt;.json,</text>
+  <text class="body" x="979" y="547">one GoogleTest JSON per process</text>
+
+  <!-- contract table -->
+  <text class="k" x="20" y="594">THE SUPPORT CONTRACT: tests/integration_tests/harness/cards.hpp</text>
+  <rect class="hcell" x="20" y="604" width="90" height="26"/><text class="label" x="30" y="622">card</text>
+  <rect class="hcell" x="110" y="604" width="410" height="26"/><text class="label" x="120" y="622">PF PCI IDs (a VF is checked through its PF)</text>
+  <rect class="hcell" x="520" y="604" width="740" height="26"/><text class="label" x="530" y="622">features the CI job must pass</text>
+  <rect class="cell" x="20" y="630" width="90" height="26"/><text class="mono" x="30" y="648">e810</text>
+  <rect class="cell" x="110" y="630" width="410" height="26"/><text class="mono" x="120" y="648">1591 1592 1593 1599 159a 159b</text>
+  <rect class="cell" x="520" y="630" width="740" height="78"/><rect class="cell" x="520" y="708" width="740" height="26"/>
+  <text class="mono" x="530" y="652">vf_pair, cross_pf_quad, kernel_lo, isolated_cpus, ports:4, dma, bw_mbps:100000</text>
+  <text class="small" x="530" y="674">the same for the three cards; bw_mbps: each CI runner has 100 Gb/s links</text>
+  <text class="small" x="530" y="694">a tag runs on one hardware setup: the VFs, or for a _pf tag the 2 PFs of the card</text>
+  <rect class="cell" x="20" y="656" width="90" height="26"/><text class="mono" x="30" y="674">e830</text>
+  <rect class="cell" x="110" y="656" width="410" height="26"/><text class="mono" x="120" y="674">12d1 12d2 12d3 12d5 12d8 12da 12dc 12dd 12de</text>
+  <rect class="cell" x="20" y="682" width="90" height="26"/><text class="mono" x="30" y="700">e835</text>
+  <rect class="cell" x="20" y="708" width="90" height="26"/><text class="mono" x="30" y="726">e830_pf</text>
+  <rect class="cell" x="110" y="708" width="410" height="26"/><text class="mono" x="120" y="726">the e830 IDs; the 2 PFs on vfio-pci</text>
+  <text class="mono" x="530" y="726">pf_pair, launch_time</text><text class="small" x="720" y="726">the 2 *_pf_tsn_pacing cases; nightly, after the e830 VF cases, same runner</text>
+  <rect class="cell" x="110" y="682" width="410" height="26"/><text class="mono" x="120" y="700">1248 1249 124a 1261 1262 1263 1265 1266 1267</text>
+  <text class="label" x="20" y="784">Setups:</text><text class="body" x="90" y="784">vf_pair = 2 VFs of PF A. cross_pf_quad = 2 VFs of PF A and 2 of PF B on one card; the VFs of one PF get no NIC RX timestamp.</text>
+  <text class="body" x="20" y="804">pf_pair = 2 PFs on vfio-pci. kernel_lo = the kernel socket datapath. isolated_cpus = a CPU partition of isolate.sh. A VF pair never stands in for another setup.</text>
+
+  <path class="rule" d="M20 772h1240"/>
+  <!-- results and removed -->
+  <text class="k" x="20" y="850">THE RESULTS</text>
+  <text class="body" x="20" y="872">The JSON holds MTL_MARK and MTL_NEEDS as mtl_* properties, the skip message as mtl_skip.</text>
+  <text class="body" x="20" y="892">The nightly report reads each nightly-gtest-report-&lt;nic&gt;/ directory: its JSON files,</text>
+  <text class="body" x="20" y="912">or the gtest.log of an older baseline. A process that wrote no JSON gets a FAILED one.</text>
+  <text class="body" x="20" y="932">A skip "n/a: needs X" shows as N/A. There are no retries: a flaky case is a failure.</text>
+  <text class="body" x="20" y="952">--pr (smoke) leaves out the special setups: cross_pf_quad, pf_pair, kernel_lo, isolated_cpus.</text>
+
+  <text class="k" x="650" y="850">REMOVED FROM THE PR</text>
+  <text class="body" x="650" y="872">runner/gtest_runner.py (1634 lines), caps.py (292), and their tests (1578)</text>
+  <text class="body" x="650" y="892">profiles, groups, parallel VF slots, waves, locks, the time budget, retries,</text>
+  <text class="body" x="650" y="912">results.jsonl, LABEL_CONTRACT, the coverage gate, --feature, --list_marks</text>
+  <text class="body" x="650" y="932">nightly: 4 group jobs per card become 1 job per card; no retries</text>
+
+  <rect x="0" y="962" width="1280" height="198" fill="#e5eeee"/>
+  <text class="k" x="20" y="988">TESTED ON THIS HOST: E810-C 0000:b1:00.0 AND 0000:b1:00.1, VFS b1:01.0, b1:01.1, b1:11.0, b1:11.1</text>
+  <text class="body" x="20" y="1012"><tspan class="label">gtest.sh e810 --pr:</tspan> 233 cases in 7 min: 229 passed, 1 skipped, 3 failed: St20_tx.mix_s3 (the known round 3 red), a timing count that</text>
+  <text class="body" x="20" y="1032">passed in the nightly, and a DMA case: the DMA of this host was on ioatdma, and e810 has dma, so the case failed and did not skip.</text>
+  <text class="body" x="20" y="1056"><tspan class="label">gtest.sh e810, DMA on vfio-pci:</tspan> 387 results in 52 min: 378 passed, 4 n/a, 2 skipped, 3 failed. The 3 fail again alone: TSC after RL at</text>
+  <text class="body" x="20" y="1076">26 fps, and the 2 RL wire cells (RL_INVALID: the PHC was stepped). The old runner ran them the same way: one case, one process, isolate.sh.</text>
+  <text class="body" x="20" y="1100"><tspan class="label">Fail paths:</tspan> a port of another card stops the run (exit 2); 2 VF ports fail the cross_pf_quad cases; no MTL_ISOLATE_SH fails the isolated cases.</text>
+  <text class="body" x="20" y="1124"><tspan class="label">PF phase:</tspan> gtest.sh with a scratch e810_pf tag bound 31:00.0 and 31:00.1 to vfio-pci, ran the 2 PF cases (they fail fast on E810: no</text>
+  <text class="body" x="20" y="1144">launch time), and bound the PFs to ice again. --pr with a quad and an isolated case: both left out; tx_queue_cnt_24 ran on vf_pair.</text>
+</svg>
