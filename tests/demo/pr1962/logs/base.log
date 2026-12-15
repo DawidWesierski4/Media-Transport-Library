@@ -1,0 +1,111 @@
+### base: 8a741e0b Fix: Top up an RX session alone on its scheduler past the quota limit
+MTL: 2026-12-15 08:15:52, dev_eal_init, wait eal_init_thread done
+EAL: Detected CPU lcores: 112
+EAL: Detected NUMA nodes: 2
+EAL: Detected shared linkage of DPDK
+EAL: Selected IOVA mode 'VA'
+EAL: No free 1048576 kB hugepages reported on node 0
+EAL: No free 1048576 kB hugepages reported on node 1
+EAL: VFIO support initialized
+MTL: 2026-12-15 08:15:53, mtl_init, MTL version: 26.9.0.DEV Tue Dec 15 08:12:28 2026 ffmpeg-plugin-extra-pixel-format-806-g8a741e0b gcc-11.5.0, dpdk version: DPDK 26.07.0_mtl_0
+MTL: 2026-12-15 08:15:53, mtl_init, MTL_HAS_USDT is defined for this build
+MTL: 2026-12-15 08:15:53, mtl_init, MTL_SIMULATE_PACKET_DROPS is defined for this build
+MTL: 2026-12-15 08:15:53, Error: mt_socket_get_numa, open /sys/class/net/lo/device/numa_node fail
+MTL: 2026-12-15 08:15:53, mtl_init, bind to socket 0, numa_nodes 2
+MTL: 2026-12-15 08:15:53, Warn: mt_instance_init, connect to manager fail, assume single instance mode
+MTL: 2026-12-15 08:15:53, mtl_init(0), socket_id 0 port kernel:lo
+MTL: 2026-12-15 08:15:53, stat_thread, start
+MTL: 2026-12-15 08:15:53, mt_stat_init, stat period 10s
+MTL: 2026-12-15 08:15:53, mt_dev_if_init(0), use mt ptp source
+MTL: 2026-12-15 08:15:53, mt_dev_if_init(0), user request queues tx 1 rx 1
+MTL: 2026-12-15 08:15:53, dev_config_port(0), not dpdk based tx_q(1 with 512 desc) rx_q (1 with 2048 desc)
+MTL: 2026-12-15 08:15:53, mt_mempool_create_by_ops(0), succ at 0x7fd3802fdf00 size 4.310394m n 2047 d 2048 for T_P0_SYS_0
+MTL: 2026-12-15 08:15:53, dev_if_init_tx_queues(0), tx_queues 1 malloc succ
+MTL: 2026-12-15 08:15:53, mt_mempool_create_by_ops(0), succ at 0x7fd38041da40 size 6.623383m n 4095 d 1536 for R_P0Q0_MBUF_1
+MTL: 2026-12-15 08:15:53, dev_if_init_rx_queues(0), rx_queues 1 malloc succ
+MTL: 2026-12-15 08:15:53, mt_dev_if_init(0), port_id 0 port_type 5 drv_type 11
+MTL: 2026-12-15 08:15:53, mt_dev_if_init(0), dev_capa 0x0, offload 0x0:0x0 queue offload 0x0:0x0, rss : 0x0
+MTL: 2026-12-15 08:15:53, mt_dev_if_init(0), system_rx_queues_end 0 hdr_split_rx_queues_end 0
+MTL: 2026-12-15 08:15:53, mt_dev_if_init(0), sip: 127.0.0.1
+MTL: 2026-12-15 08:15:53, mt_dev_if_init(0), netmask: 255.0.0.0
+MTL: 2026-12-15 08:15:53, mt_dev_if_init(0), gateway: 0.0.0.0
+MTL: 2026-12-15 08:15:53, mt_dev_if_init(0), mac: 00:00:00:00:00:00
+MTL: 2026-12-15 08:15:53, dev_start_port(0), not dpdk based
+MTL: 2026-12-15 08:15:53, dev_if_select_pacing(0), use tsc as default
+MTL: 2026-12-15 08:15:53, mt_dev_create(0), feature 0x0, tx pacing tsc
+MTL: 2026-12-15 08:15:53, sch_lcore_shm_init, clear shm as we are the first user
+MTL: 2026-12-15 08:15:53, sch_lcore_shm_init, shared memory attached at 0x7fb34b832000 nattch 1 shm_id 196621 key 0x15050004
+MTL: 2026-12-15 08:15:53, mt_sch_mrg_init, succ with data quota 31068 M
+MTL: 2026-12-15 08:15:53, sch_request(0), name sch_0 with 16 tasklets, type 0 socket 0
+MTL: 2026-12-15 08:15:53, mt_sch_add_quota(0:0), quota 0 total now 0
+MTL: 2026-12-15 08:15:53, tx_socket_init_thread_data(0), fd 463 for thread 0
+MTL: 2026-12-15 08:15:53, mt_tx_socket_get(0), fd 463 ip 0.0.0.0, port 0, threads 1 gso_sz 0
+MTL: 2026-12-15 08:15:53, mt_cni_init, no cni for all ports
+MTL: 2026-12-15 08:15:53, admin_thread, start
+MTL: 2026-12-15 08:15:53, st_plugins_init, succ
+MTL: 2026-12-15 08:15:53, Warn: config_parse_json, open json file kahawai.json fail
+MTL: 2026-12-15 08:15:53, mt_ptp_port_id(0), port_number: 0000, clk_id: 00:00:00:ff:fe:00:00:00
+MTL: 2026-12-15 08:15:53, mt_main_create, succ
+MTL: 2026-12-15 08:15:54, mt_calibrate_tsc, tscHz 2593904879
+MTL: 2026-12-15 08:15:54, sch_get_lcore, succ on shm lcore 1 for lib_sch socket 0
+MTL: 2026-12-15 08:15:54, sch_start(0), succ on lcore 1 socket 0
+MTL: 2026-12-15 08:15:54, mt_dev_start, succ
+MTL: 2026-12-15 08:15:54, sch_tasklet_func(0), start with 0 tasklets, t_pid 3316421
+MTL: 2026-12-15 08:15:54, _mt_start, succ, avail ports 0
+MTL: 2026-12-15 08:15:54, mtl_init, succ, tsc_hz 2593904879
+MTL: 2026-12-15 08:15:54, mtl_init, simd level avx512_vbmi, flags 0x20000
+MTL: 2026-12-15 08:15:54, mt_spr_tuning_init, spr tuning off, intel cpu family 6 model 0x6a
+MTL: 2026-12-15 08:15:54, st22_decoder_register(0), st22_decoder_sample registered, device 1 cap(0x300000000000000:0x70000402b)
+MTL: 2026-12-15 08:15:54, st22_encoder_register(0), st22_encoder_sample registered, device 1 cap(0x70000402b:0x300000000000000)
+MTL: 2026-12-15 08:15:54, st_plugin_register(0), /home/labrat/wt/pr1962-demo/base-build/libst_plugin_st22_sample.so registered, version 1
+st_plugin_create, succ with st22 sample plugin
+[DEMO] 1. st_plugin_register(/home/labrat/wt/pr1962-demo/base-build/libst_plugin_st22_sample.so) = 0
+[DEMO] 1. plugin code mapped at 7fb34a80c000-7fb34a80f000
+MTL: 2026-12-15 08:15:54, st22p_tx_create, start for demo_st22p_tx
+MTL: 2026-12-15 08:15:54, st22_get_encoder_session(0), get one session at 0 on dev st22_encoder_sample, max codestream size 86400
+MTL: 2026-12-15 08:15:54, st22_get_encoder_session(0), input fmt: YUV422PLANAR10LE, output fmt: JPEGXS_CODESTREAM
+MTL: 2026-12-15 08:15:54, tx_st22p_get_encoder(0), encoder use block get mode
+MTL: 2026-12-15 08:15:54, tx_st22p_init_src_fbs(0), size 921600 fmt 0 with 3 frames
+MTL: 2026-12-15 08:15:54, st22_tx_create, start for demo_st22p_tx
+MTL: 2026-12-15 08:15:54, mt_sch_add_quota(0:0), quota 2 total now 2
+MTL: 2026-12-15 08:15:54, mt_sch_get_by_socket(0), succ with quota_mbs 2 socket 0
+MTL: 2026-12-15 08:15:54, mtl_sch_register_tasklet(0), tasklet tx_video_sessions_mgr registered into slot 0
+MTL: 2026-12-15 08:15:54, tv_mgr_init(0), succ
+MTL: 2026-12-15 08:15:54, video_trs_tasklet_start(0), succ
+MTL: 2026-12-15 08:15:54, mtl_sch_register_tasklet(0), tasklet video_transmitter registered into slot 1
+MTL: 2026-12-15 08:15:54, st_video_transmitter_init(0), succ
+MTL: 2026-12-15 08:15:54, tv_init_format(0), st22 max codestream size 86400, box len 60
+MTL: 2026-12-15 08:15:54, tv_init_vrx(0), st21_vrx_narrow: 8, st21_vrx_wide: 720
+MTL: 2026-12-15 08:15:54, tv_init_chain(0), no chain mbuf support
+MTL: 2026-12-15 08:15:54, mt_mempool_create_by_ops(0), succ at 0x7fd3814fde80 size 1.529755m n 1023 d 1408 for TV_M0S0P0_HDR_0_2
+MTL: 2026-12-15 08:15:54, tx_socket_init_thread_data(0), fd 467 for thread 0
+MTL: 2026-12-15 08:15:54, mt_tx_socket_get(0), fd 467 ip 127.0.0.1, port 20000, threads 1 gso_sz 1254
+MTL: 2026-12-15 08:15:54, tv_init_ring(0,0), port(l:0,p:0), queue 467, count 64
+MTL: 2026-12-15 08:15:54, tv_init_pads(0), type 0 number 68 size 1296
+MTL: 2026-12-15 08:15:54, tv_init_hdr(0,0), ip 127.0.0.1 port 20000:20000
+MTL: 2026-12-15 08:15:54, tv_init_hdr(0), mac: 00:00:00:00:00:00, ssrc 1193040
+MTL: 2026-12-15 08:15:54, tv_init_pacing[00], trs 564705.882353 trOffset 1493333.333333 vrx 0 warm_pkts 0 frame time 40.000000ms fps 25.000000
+MTL: 2026-12-15 08:15:54, tv_attach(0), len 1280(1296) total 68 each line 0 type 0 flags 0x0, progressive
+MTL: 2026-12-15 08:15:54, tv_attach(0), w 640 h 360 fmt ST20_FMT_YUV_422_10BIT packing 0 pt 114, pacing way: tsc
+MTL: 2026-12-15 08:15:54, st22_tx_create(0,0), succ on 0x7fd38123ce40
+MTL: 2026-12-15 08:15:54, st22p_tx_create(0), codestream fmt JPEGXS_CODESTREAM, input fmt: YUV422PLANAR10LE, flags 0x8000
+encoder_create_session(0), input fmt: YUV422PLANAR10LE, output fmt: JPEGXS_CODESTREAM, scan: progressive
+encoder_create_session(0), max_codestream_size 86400, socket_id 0
+encode_thread(0), start
+[DEMO] 2. st22p_tx_create (encoder from the plugin) = ok
+[DEMO] 3. session runs: 50 frames sent in 2 s
+[DEMO] 4. st_plugin_unregister() while the session is OPEN ...
+MTL: 2026-12-15 08:15:56, st_plugin_unregister, unregister /home/labrat/wt/pr1962-demo/base-build/libst_plugin_st22_sample.so at 0
+MTL: 2026-12-15 08:15:56, st22_decoder_unregister(0), unregister st22_decoder_sample
+MTL: 2026-12-15 08:15:56, st22_encoder_unregister(0), unregister st22_encoder_sample
+MTL: 2026-12-15 08:15:56, Error: st22_encoder_unregister(0), st22_encoder_sample are busy with ref_cnt 1
+st_plugin_free, succ with st22 sample plugin
+[DEMO] 4. st_plugin_unregister = 0 (ok)
+AddressSanitizer:DEADLYSIGNAL
+=================================================================
+==3316418==ERROR: AddressSanitizer: SEGV on unknown address 0x7fb34a80c30e (pc 0x7fb34a80c30e bp 0x7fb34b010ba0 sp 0x7fb34b010b90 T118)
+==3316418==The signal is caused by a READ memory access.
+AddressSanitizer:DEADLYSIGNAL
+AddressSanitizer: nested bug in the same thread, aborting.
+### 9 lines 'encode_thread(0), no frame ready' dropped
+### exit code 1
