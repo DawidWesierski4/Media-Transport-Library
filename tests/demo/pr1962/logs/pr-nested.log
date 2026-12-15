@@ -1,0 +1,77 @@
+### pr: 06848aeb Fix: Refuse st_plugin_unregister while plugin devices are in use
+MTL: 2026-12-15 10:35:44, dev_eal_init, wait eal_init_thread done
+EAL: Detected CPU lcores: 112
+EAL: Detected NUMA nodes: 2
+EAL: Detected shared linkage of DPDK
+EAL: Selected IOVA mode 'VA'
+EAL: No free 1048576 kB hugepages reported on node 0
+EAL: No free 1048576 kB hugepages reported on node 1
+EAL: VFIO support initialized
+MTL: 2026-12-15 10:35:45, mtl_init, MTL version: 26.9.0.DEV Tue Dec 15 08:12:35 2026 ffmpeg-plugin-extra-pixel-format-807-g06848aeb gcc-11.5.0, dpdk version: DPDK 26.07.0_mtl_0
+MTL: 2026-12-15 10:35:45, mtl_init, MTL_HAS_USDT is defined for this build
+MTL: 2026-12-15 10:35:45, mtl_init, MTL_SIMULATE_PACKET_DROPS is defined for this build
+MTL: 2026-12-15 10:35:45, Error: mt_socket_get_numa, open /sys/class/net/lo/device/numa_node fail
+MTL: 2026-12-15 10:35:45, mtl_init, bind to socket 0, numa_nodes 2
+MTL: 2026-12-15 10:35:45, Warn: mt_instance_init, connect to manager fail, assume single instance mode
+MTL: 2026-12-15 10:35:45, mtl_init(0), socket_id 0 port kernel:lo
+MTL: 2026-12-15 10:35:45, stat_thread, start
+MTL: 2026-12-15 10:35:45, mt_stat_init, stat period 10s
+MTL: 2026-12-15 10:35:45, mt_dev_if_init(0), use mt ptp source
+MTL: 2026-12-15 10:35:45, mt_dev_if_init(0), user request queues tx 1 rx 1
+MTL: 2026-12-15 10:35:45, dev_config_port(0), not dpdk based tx_q(1 with 512 desc) rx_q (1 with 2048 desc)
+MTL: 2026-12-15 10:35:45, mt_mempool_create_by_ops(0), succ at 0x7f1bc02fdf00 size 4.310394m n 2047 d 2048 for T_P0_SYS_0
+MTL: 2026-12-15 10:35:45, dev_if_init_tx_queues(0), tx_queues 1 malloc succ
+MTL: 2026-12-15 10:35:45, mt_mempool_create_by_ops(0), succ at 0x7f1bc041da40 size 6.623383m n 4095 d 1536 for R_P0Q0_MBUF_1
+MTL: 2026-12-15 10:35:45, dev_if_init_rx_queues(0), rx_queues 1 malloc succ
+MTL: 2026-12-15 10:35:45, mt_dev_if_init(0), port_id 0 port_type 5 drv_type 11
+MTL: 2026-12-15 10:35:45, mt_dev_if_init(0), dev_capa 0x0, offload 0x0:0x0 queue offload 0x0:0x0, rss : 0x0
+MTL: 2026-12-15 10:35:45, mt_dev_if_init(0), system_rx_queues_end 0 hdr_split_rx_queues_end 0
+MTL: 2026-12-15 10:35:45, mt_dev_if_init(0), sip: 127.0.0.1
+MTL: 2026-12-15 10:35:45, mt_dev_if_init(0), netmask: 255.0.0.0
+MTL: 2026-12-15 10:35:45, mt_dev_if_init(0), gateway: 0.0.0.0
+MTL: 2026-12-15 10:35:45, mt_dev_if_init(0), mac: 00:00:00:00:00:00
+MTL: 2026-12-15 10:35:45, dev_start_port(0), not dpdk based
+MTL: 2026-12-15 10:35:45, dev_if_select_pacing(0), use tsc as default
+MTL: 2026-12-15 10:35:45, mt_dev_create(0), feature 0x0, tx pacing tsc
+MTL: 2026-12-15 10:35:45, sch_lcore_shm_init, clear shm as we are the first user
+MTL: 2026-12-15 10:35:45, sch_lcore_shm_init, shared memory attached at 0x7efb98cbe000 nattch 1 shm_id 196629 key 0x15050004
+MTL: 2026-12-15 10:35:45, mt_sch_mrg_init, succ with data quota 31068 M
+MTL: 2026-12-15 10:35:45, sch_request(0), name sch_0 with 16 tasklets, type 0 socket 0
+MTL: 2026-12-15 10:35:45, mt_sch_add_quota(0:0), quota 0 total now 0
+MTL: 2026-12-15 10:35:45, tx_socket_init_thread_data(0), fd 463 for thread 0
+MTL: 2026-12-15 10:35:45, mt_tx_socket_get(0), fd 463 ip 0.0.0.0, port 0, threads 1 gso_sz 0
+MTL: 2026-12-15 10:35:45, mt_cni_init, no cni for all ports
+MTL: 2026-12-15 10:35:45, admin_thread, start
+MTL: 2026-12-15 10:35:45, st_plugins_init, succ
+MTL: 2026-12-15 10:35:45, Warn: config_parse_json, open json file kahawai.json fail
+MTL: 2026-12-15 10:35:45, mt_ptp_port_id(0), port_number: 0000, clk_id: 00:00:00:ff:fe:00:00:00
+MTL: 2026-12-15 10:35:45, mt_main_create, succ
+MTL: 2026-12-15 10:35:46, mt_calibrate_tsc, tscHz 2593904887
+MTL: 2026-12-15 10:35:46, sch_get_lcore, succ on shm lcore 1 for lib_sch socket 0
+MTL: 2026-12-15 10:35:46, sch_start(0), succ on lcore 1 socket 0
+MTL: 2026-12-15 10:35:46, mt_dev_start, succ
+MTL: 2026-12-15 10:35:46, sch_tasklet_func(0), start with 0 tasklets, t_pid 3360355
+MTL: 2026-12-15 10:35:46, _mt_start, succ, avail ports 0
+MTL: 2026-12-15 10:35:46, mtl_init, succ, tsc_hz 2593904887
+MTL: 2026-12-15 10:35:46, mtl_init, simd level avx512_vbmi, flags 0x20000
+MTL: 2026-12-15 10:35:46, mt_spr_tuning_init, spr tuning off, intel cpu family 6 model 0x6a
+[DEMO] st_plugin_register(/home/labrat/wt/pr1962-demo/pr-build/libnested_plugin.so) ...
+[NESTED] create_fn: st_plugin_register(/home/labrat/wt/pr1962-demo/pr-build/libst_plugin_st22_sample.so) from inside create_fn ...
+MTL: 2026-12-15 10:35:55, * *    M T    D E V   S T A T E   * * 
+MTL: 2026-12-15 10:35:55, DEV(0): Avr rate, tx: 0.000000 Mb/s, rx: 0.000000 Mb/s, pkts, tx: 0, rx: 0
+MTL: 2026-12-15 10:35:55, SCH(0:sch_0): tasklets 0, lcore 1(t_pid: 3360355), avg loop 24 ns
+MTL: 2026-12-15 10:35:55, tx_socket_stat_dump(0,463), tx pkt 0 gso 0 try 0 on thread 0
+MTL: 2026-12-15 10:35:55, PTP(0): time 1797348955197326894, 2026-12-15 10:35:55
+MTL: 2026-12-15 10:35:55, * *    E N D    S T A T E   * * 
+
+### HUNG: pid 3360352 still alive after 15 s, stack of the thread in st_plugin_register:
+Thread 1 (Thread 0x7f3bd8d46980 (LWP 3360352) "nested_register"):
+#0  0x00007f3bd8e88540 in __lll_lock_wait () from /lib64/libc.so.6
+#1  0x00007f3bd8e8e6d2 in pthread_mutex_lock@@GLIBC_2.2.5 () from /lib64/libc.so.6
+#2  0x00007f3bd98465b1 in mt_pthread_mutex_lock (mutex=0x7f1bc01f6e88) at ../pr-src/lib/src/st2110/pipeline/../../dev/../mt_platform.h:88
+#3  0x00007f3bd9858560 in st_plugin_by_path (impl=0x7f1bc00b2a40, path=0x7ffe1b225923 "/home/labrat/wt/pr1962-demo/pr-build/libst_plugin_st22_sample.so") at ../pr-src/lib/src/st2110/pipeline/st_plugin.c:917
+#4  0x00007f3bd9858d7a in st_plugin_register (mt=0x7f1bc00b2a40, path=0x7ffe1b225923 "/home/labrat/wt/pr1962-demo/pr-build/libst_plugin_st22_sample.so") at ../pr-src/lib/src/st2110/pipeline/st_plugin.c:956
+#5  0x00007efb97c9a21e in st_plugin_create (mt=0x7f1bc00b2a40) at tests/demo/pr1962/nested_plugin.c:13
+#6  0x00007f3bd985a401 in st_plugin_register (mt=0x7f1bc00b2a40, path=0x7ffe1b225149 "/home/labrat/wt/pr1962-demo/pr-build/libnested_plugin.so") at ../pr-src/lib/src/st2110/pipeline/st_plugin.c:1042
+#7  0x0000000000401645 in main (argc=2, argv=0x7ffe1b2242f8) at tests/demo/pr1962/nested_register_demo.c:25
+### killed

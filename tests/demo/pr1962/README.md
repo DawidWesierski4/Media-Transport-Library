@@ -77,3 +77,32 @@ At teardown the sample plugin logs `encode_thread(0), no frame ready` 2 to 3 mil
 in about 1 s, on base and on the PR, also in the control run. Its encode thread polls with
 no wait while `st22p_tx_free()` stops the session. The logs drop these lines and give the
 count.
+
+## Deadlock: create_fn calls st_plugin_register
+
+`nested_plugin.c` is a wrapper plugin: its `st_plugin_create()` loads a helper plugin
+(the sample plugin) with `st_plugin_register()`. `nested_register_demo.c` registers the
+wrapper. `run_deadlock_demo.sh` runs it on both builds; a process alive after 15 s gets a
+gdb stack and is killed.
+
+| | base `8a741e0b` | PR `06848aeb` |
+| --- | --- | --- |
+| Register the wrapper | 0, 2 plugins loaded, clean exit | hangs forever |
+
+Main calls `create_fn` with no lock. The PR calls it with `plugins_lock` held
+(`st_plugin.c:1015` lock, `:1042` `create_fn`), and the nested register takes the same
+mutex again in `st_plugin_by_path()` (`:917`). From `logs/pr-nested.log`:
+
+```text
+#1  pthread_mutex_lock@@GLIBC_2.2.5 () from /lib64/libc.so.6
+#3  st_plugin_by_path (path=".../libst_plugin_st22_sample.so") at st_plugin.c:917
+#4  st_plugin_register (path=".../libst_plugin_st22_sample.so") at st_plugin.c:956
+#5  st_plugin_create (mt=...) at tests/demo/pr1962/nested_plugin.c:13
+#6  st_plugin_register (path=".../libnested_plugin.so") at st_plugin.c:1042
+#7  main () at tests/demo/pr1962/nested_register_demo.c:25
+```
+
+`mtl_init()` registers the plugins of `kahawai.json` with the same function, so such a
+wrapper in that file stops `mtl_init()` (same code path, not run here). The PR says
+"must not call `st_plugin_(un)register`" only in the knowledge base; the doc of
+`st_plugin_create_fn` in `include/st_pipeline_api.h` does not change.
