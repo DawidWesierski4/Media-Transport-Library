@@ -1,0 +1,100 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="790" viewBox="0 0 1200 790" font-family="Helvetica, Arial, sans-serif">
+  <rect width="1200" height="790" fill="#ffffff"/>
+
+  <text x="600" y="38" text-anchor="middle" font-size="23" font-weight="bold" fill="#111827">PR #1962: a plugin whose create_fn calls st_plugin_register() hangs forever</text>
+  <text x="600" y="64" text-anchor="middle" font-size="15" fill="#374151">One application thread. Time goes down. The indent of a box is the call depth.</text>
+
+  <!-- column headers -->
+  <g font-size="14" font-weight="bold" fill="#374151">
+    <text x="60" y="112" text-anchor="middle">time</text>
+    <text x="110" y="112">what the thread runs</text>
+    <text x="1010" y="112" text-anchor="middle">state of plugins_lock</text>
+  </g>
+  <line x1="20" y1="124" x2="1180" y2="124" stroke="#d1d5db" stroke-width="2"/>
+
+  <!-- time axis -->
+  <line x1="60" y1="150" x2="60" y2="634" stroke="#6b7280" stroke-width="4"/>
+  <path d="M50,630 L60,650 L70,630 z" fill="#6b7280"/>
+
+  <g font-size="14" fill="#111827">
+    <!-- t1: depth 0, application -->
+    <circle cx="60" cy="170" r="19" fill="#1f2937"/>
+    <text x="60" y="175" text-anchor="middle" font-size="14" font-weight="bold" fill="#ffffff">t1</text>
+    <rect x="110" y="142" width="700" height="56" rx="6" fill="#f3f4f6" stroke="#374151" stroke-width="2"/>
+    <text x="122" y="164" font-weight="bold">Application</text>
+    <text x="122" y="187" font-family="DejaVu Sans Mono, Consolas, monospace" font-size="13">st_plugin_register(mt, "libwrapper.so")</text>
+    <rect x="850" y="150" width="320" height="40" rx="20" fill="#f3f4f6" stroke="#9ca3af" stroke-width="2"/>
+    <text x="1010" y="175" text-anchor="middle" fill="#374151">free</text>
+
+    <!-- t2: depth 1, libmtl outer -->
+    <circle cx="60" cy="242" r="19" fill="#1f2937"/>
+    <text x="60" y="247" text-anchor="middle" font-size="14" font-weight="bold" fill="#ffffff">t2</text>
+    <rect x="150" y="214" width="660" height="56" rx="6" fill="#dbeafe" stroke="#1d4ed8" stroke-width="2"/>
+    <text x="162" y="236" font-weight="bold">libmtl: st_plugin_register()   <tspan font-weight="normal" fill="#374151">st_plugin.c:1015</tspan></text>
+    <text x="162" y="259" font-family="DejaVu Sans Mono, Consolas, monospace" font-size="13">lock(plugins_lock)</text>
+    <rect x="850" y="222" width="320" height="40" rx="20" fill="#ffedd5" stroke="#c2410c" stroke-width="2"/>
+    <text x="1010" y="247" text-anchor="middle" font-weight="bold" fill="#9a3412">taken by this thread</text>
+
+    <!-- t3: depth 1, libmtl outer calls create_fn -->
+    <circle cx="60" cy="314" r="19" fill="#1f2937"/>
+    <text x="60" y="319" text-anchor="middle" font-size="14" font-weight="bold" fill="#ffffff">t3</text>
+    <rect x="150" y="286" width="660" height="56" rx="6" fill="#dbeafe" stroke="#1d4ed8" stroke-width="2"/>
+    <text x="162" y="308" font-weight="bold">libmtl: st_plugin_register()   <tspan font-weight="normal" fill="#374151">st_plugin.c:1042, lock still held</tspan></text>
+    <text x="162" y="331" font-family="DejaVu Sans Mono, Consolas, monospace" font-size="13">create_fn(impl)   -&gt; st_plugin_create() of libwrapper.so</text>
+    <rect x="850" y="294" width="320" height="40" rx="20" fill="#ffedd5" stroke="#c2410c" stroke-width="2"/>
+    <text x="1010" y="319" text-anchor="middle" font-weight="bold" fill="#9a3412">held by this thread</text>
+
+    <!-- t4: depth 2, plugin create_fn -->
+    <circle cx="60" cy="386" r="19" fill="#1f2937"/>
+    <text x="60" y="391" text-anchor="middle" font-size="14" font-weight="bold" fill="#ffffff">t4</text>
+    <rect x="190" y="358" width="620" height="56" rx="6" fill="#fef3c7" stroke="#b45309" stroke-width="2"/>
+    <text x="202" y="380" font-weight="bold">libwrapper.so: st_plugin_create()   <tspan font-weight="normal" fill="#374151">loads its helper plugin</tspan></text>
+    <text x="202" y="403" font-family="DejaVu Sans Mono, Consolas, monospace" font-size="13">st_plugin_register(mt, "libhelper.so")</text>
+    <rect x="850" y="366" width="320" height="40" rx="20" fill="#ffedd5" stroke="#c2410c" stroke-width="2"/>
+    <text x="1010" y="391" text-anchor="middle" font-weight="bold" fill="#9a3412">held by this thread</text>
+
+    <!-- t5: depth 3, libmtl inner -->
+    <circle cx="60" cy="458" r="19" fill="#1f2937"/>
+    <text x="60" y="463" text-anchor="middle" font-size="14" font-weight="bold" fill="#ffffff">t5</text>
+    <rect x="230" y="430" width="580" height="56" rx="6" fill="#dbeafe" stroke="#1d4ed8" stroke-width="2"/>
+    <text x="242" y="452" font-weight="bold">libmtl: st_plugin_register() again   <tspan font-weight="normal" fill="#374151">st_plugin.c:956</tspan></text>
+    <text x="242" y="475" font-family="DejaVu Sans Mono, Consolas, monospace" font-size="13">st_plugin_by_path(impl, "libhelper.so")</text>
+    <rect x="850" y="438" width="320" height="40" rx="20" fill="#ffedd5" stroke="#c2410c" stroke-width="2"/>
+    <text x="1010" y="463" text-anchor="middle" font-weight="bold" fill="#9a3412">held by this thread</text>
+
+    <!-- t6: depth 4, the second lock -->
+    <circle cx="60" cy="530" r="19" fill="#c62828"/>
+    <text x="60" y="535" text-anchor="middle" font-size="14" font-weight="bold" fill="#ffffff">t6</text>
+    <rect x="270" y="502" width="540" height="56" rx="6" fill="#fee2e2" stroke="#c62828" stroke-width="2.5"/>
+    <text x="282" y="524" font-weight="bold" fill="#991b1b">libmtl: st_plugin_by_path()   <tspan font-weight="normal" fill="#374151">st_plugin.c:917</tspan></text>
+    <text x="282" y="547" font-family="DejaVu Sans Mono, Consolas, monospace" font-size="13">lock(plugins_lock)   -&gt; waits</text>
+    <rect x="850" y="504" width="320" height="52" rx="12" fill="#fee2e2" stroke="#c62828" stroke-width="2.5"/>
+    <text x="1010" y="525" text-anchor="middle" font-weight="bold" fill="#991b1b">this same thread wants it again</text>
+    <text x="1010" y="545" text-anchor="middle" fill="#991b1b">but it holds it since t2</text>
+
+    <!-- t7: deadlock -->
+    <circle cx="60" cy="602" r="19" fill="#c62828"/>
+    <text x="60" y="607" text-anchor="middle" font-size="14" font-weight="bold" fill="#ffffff">t7</text>
+    <rect x="110" y="574" width="700" height="56" rx="6" fill="#c62828"/>
+    <text x="122" y="597" font-size="16" font-weight="bold" fill="#ffffff">DEADLOCK: nothing runs after t6, forever</text>
+    <text x="122" y="619" font-size="14" fill="#ffffff">st_plugin_register() of t1 never returns. gdb: __lll_lock_wait in st_plugin_by_path()</text>
+    <rect x="850" y="582" width="320" height="40" rx="20" fill="#c62828"/>
+    <text x="1010" y="607" text-anchor="middle" font-weight="bold" fill="#ffffff">never released</text>
+  </g>
+
+  <!-- footer -->
+  <rect x="20" y="664" width="565" height="110" rx="8" fill="#ecfdf5" stroke="#047857" stroke-width="2.5"/>
+  <text x="40" y="692" font-size="16" font-weight="bold" fill="#065f46">main (8a741e0b): works</text>
+  <g font-size="14" fill="#111827">
+    <text x="40" y="716">The lock is taken only after create_fn returns,</text>
+    <text x="40" y="737">so t6 gets a free lock. 2 plugins loaded, clean exit.</text>
+  </g>
+
+  <rect x="615" y="664" width="565" height="110" rx="8" fill="#fef2f2" stroke="#c62828" stroke-width="2.5"/>
+  <text x="635" y="692" font-size="16" font-weight="bold" fill="#991b1b">PR #1962 (06848aeb): hangs at t6</text>
+  <g font-size="14" fill="#111827">
+    <text x="635" y="716">mtl_init() does t1 for each plugin in kahawai.json.</text>
+    <text x="635" y="737">The rule "create_fn must not call st_plugin_(un)register"</text>
+    <text x="635" y="758">is not at st_plugin_create_fn in include/st_pipeline_api.h.</text>
+  </g>
+</svg>
