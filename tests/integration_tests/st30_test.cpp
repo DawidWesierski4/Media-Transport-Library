@@ -27,8 +27,6 @@ static constexpr int kSt30RateMinWindowMs = 1500;
 static constexpr int kSt30PhaseTargetFrames = 50;
 static constexpr int kSt30PhaseTimeoutMs = 6000;
 
-/* rx_audio_session_put_frame unconditionally returns -EIO
- * (lib/src/st2110/st_rx_audio_session.c:91). */
 static void put_st30_rx_framebuff(st30_rx_handle handle, void* frame) {
   (void)st30_rx_put_framebuff(handle, frame);
 }
@@ -887,6 +885,178 @@ static void st30_rx_fps_test(const std::vector<St30SessionSpec>& specs,
   }
 }
 
+struct St30PutFrameResult {
+  tests_context* ctx = nullptr;
+  st30_rx_handle handle = nullptr;
+  std::atomic<int> frames{0};
+  std::atomic<int> result{-EIO};
+};
+
+static int st30_put_frame_result_ready(void* priv, void* frame,
+                                       struct st30_rx_frame_meta* /*meta*/) {
+  auto* state = static_cast<St30PutFrameResult*>(priv);
+  const int result = st30_rx_put_framebuff(state->handle, frame);
+  int expected = 0;
+  state->result.compare_exchange_strong(expected, result, std::memory_order_relaxed);
+  state->frames.fetch_add(1, std::memory_order_relaxed);
+  __atomic_fetch_add(&state->ctx->fb_rec, 1, __ATOMIC_RELAXED);
+  return 0;
+}
+
+MTL_MARK(St30_rx, put_framebuff_returns_success, "st30_tx,st30_rx",
+         "ST30_BASE,FRAME_LEVEL", "api_contract",
+         "Return a received raw audio framebuffer and expect the documented success "
+         "result.");
+MTL_KNOWN_BUG(St30_rx, put_framebuff_returns_success,
+              "MTL#2025: st30_rx_put_framebuff returns -EIO after a valid release");
+TEST(St30_rx, put_framebuff_returns_success) {
+  auto ctx = st_test_ctx();
+  auto m_handle = ctx->handle;
+  MTL_TEST_REQUIRE_PORTS(ctx, 2);
+
+  const uint16_t udp_port = ST30_TEST_UDP_PORT + 84;
+  auto tx_ctx = mtl_test::make_context(ctx, 0, 3);
+  auto rx_ctx = mtl_test::make_context(ctx, 0, 3);
+  struct st30_tx_ops ops_tx;
+  st30_tx_ops_init(tx_ctx.get(), &ops_tx, {}, /*loopback=*/true, udp_port, 0,
+                   "st30_put_result_tx");
+  ScopedSt30Tx tx_handle(st30_tx_create(m_handle, &ops_tx));
+  ASSERT_TRUE(static_cast<bool>(tx_handle));
+  __atomic_store_n(&tx_ctx->handle, tx_handle.get(), __ATOMIC_RELEASE);
+
+  St30PutFrameResult rx_state;
+  rx_state.ctx = rx_ctx.get();
+  struct st30_rx_ops ops_rx;
+  st30_rx_ops_init(rx_ctx.get(), &ops_rx, {}, /*loopback=*/true, udp_port, 0,
+                   "st30_put_result_rx");
+  ops_rx.priv = &rx_state;
+  ops_rx.notify_frame_ready = st30_put_frame_result_ready;
+  ScopedSt30Rx rx_handle(st30_rx_create(m_handle, &ops_rx));
+  ASSERT_TRUE(static_cast<bool>(rx_handle));
+  rx_state.handle = rx_handle.get();
+  __atomic_store_n(&rx_ctx->handle, rx_handle.get(), __ATOMIC_RELEASE);
+
+  mtl_test::ScopedMtlStart mtl_guard(m_handle);
+  ASSERT_GE(mtl_guard.start(), 0);
+  ASSERT_TRUE(mtl_test::wait_until(
+      [&]() { return rx_state.frames.load(std::memory_order_relaxed) > 0; },
+      kSt30PhaseTimeoutMs));
+  EXPECT_GE(mtl_guard.stop(), 0);
+  EXPECT_EQ(rx_state.result.load(std::memory_order_relaxed), 0);
+}
+
+MTL_MARK(St30_rx, create_expect_fail_framebuff_size, "st30_tx,st30_rx",
+         "ST30_BASE,FRAME_LEVEL", "negative,api_contract",
+         "Reject TX and RX framebuffers smaller than one packet or not a multiple of the "
+         "packet size.");
+TEST(St30_rx, create_expect_fail_framebuff_size) {
+  auto ctx = st_test_ctx();
+  auto ops_ctx = mtl_test::make_context(ctx, 0, 3);
+
+  for (uint32_t size_factor : {0u, 1u, 3u}) {
+    struct st30_tx_ops ops_tx;
+    st30_tx_ops_init(ops_ctx.get(), &ops_tx);
+    const uint32_t pkt_size = ops_tx.framebuff_size;
+    ops_tx.framebuff_size = size_factor ? pkt_size * size_factor / 2 : 0;
+    ScopedSt30Tx tx_handle(st30_tx_create(ctx->handle, &ops_tx));
+    EXPECT_EQ(tx_handle.get(), nullptr)
+        << "TX framebuff_size=" << ops_tx.framebuff_size << ", pkt_size=" << pkt_size;
+
+    struct st30_rx_ops ops_rx;
+    st30_rx_ops_init(ops_ctx.get(), &ops_rx);
+    ops_rx.framebuff_size = size_factor ? pkt_size * size_factor / 2 : 0;
+    ScopedSt30Rx rx_handle(st30_rx_create(ctx->handle, &ops_rx));
+    EXPECT_EQ(rx_handle.get(), nullptr)
+        << "RX framebuff_size=" << ops_rx.framebuff_size << ", pkt_size=" << pkt_size;
+  }
+}
+
+static void st30_single_framebuff_loopback(uint64_t tx_flags, uint16_t udp_port) {
+  auto ctx = st_test_ctx();
+  auto m_handle = ctx->handle;
+  MTL_TEST_REQUIRE_PORTS(ctx, 2);
+
+  const St30SessionSpec spec;
+  auto tx_ctx = mtl_test::make_context(ctx, 0, 1);
+  auto rx_ctx = mtl_test::make_context(ctx, 0, 1);
+
+  struct st30_tx_ops ops_tx;
+  st30_tx_ops_init(tx_ctx.get(), &ops_tx, spec, /*loopback=*/true, udp_port, 0,
+                   "st30_single_fb_tx");
+  ops_tx.flags |= tx_flags;
+  ASSERT_EQ(ops_tx.framebuff_cnt, 1u);
+  ScopedSt30Tx tx_handle(st30_tx_create(m_handle, &ops_tx));
+  ASSERT_TRUE(static_cast<bool>(tx_handle));
+  void* tx_fb = st30_tx_get_framebuffer(tx_handle.get(), 0);
+  ASSERT_NE(tx_fb, nullptr);
+  constexpr uint8_t kPattern = 0x5A;
+  memset(tx_fb, kPattern, ops_tx.framebuff_size);
+  EXPECT_EQ(st30_tx_get_framebuffer(tx_handle.get(), 1), nullptr);
+  __atomic_store_n(&tx_ctx->handle, tx_handle.get(), __ATOMIC_RELEASE);
+
+  struct RxCheckPriv {
+    tests_context* ctx;
+    st30_rx_handle handle;
+    uint32_t frame_size;
+    std::atomic<int> bad_frames{0};
+  } rx_priv{rx_ctx.get(), nullptr, ops_tx.framebuff_size};
+
+  struct st30_rx_ops ops_rx;
+  st30_rx_ops_init(rx_ctx.get(), &ops_rx, spec, /*loopback=*/true, udp_port, 0,
+                   "st30_single_fb_rx");
+  ASSERT_EQ(ops_rx.framebuff_cnt, 1u);
+  ops_rx.priv = &rx_priv;
+  ops_rx.notify_frame_ready = [](void* priv, void* frame,
+                                 struct st30_rx_frame_meta* meta) -> int {
+    auto* p = static_cast<RxCheckPriv*>(priv);
+    const auto* bytes = static_cast<const uint8_t*>(frame);
+    bool valid = meta && meta->status == ST_FRAME_STATUS_COMPLETE &&
+                 meta->frame_recv_size == p->frame_size;
+    for (uint32_t i = 0; valid && i < p->frame_size; i++) {
+      if (bytes[i] != kPattern) valid = false;
+    }
+    if (!valid) p->bad_frames.fetch_add(1, std::memory_order_relaxed);
+    put_st30_rx_framebuff(p->handle, frame);
+    __atomic_fetch_add(&p->ctx->fb_rec, 1, __ATOMIC_RELAXED);
+    return 0;
+  };
+  ScopedSt30Rx rx_handle(st30_rx_create(m_handle, &ops_rx));
+  ASSERT_TRUE(static_cast<bool>(rx_handle));
+  rx_priv.handle = rx_handle.get();
+  __atomic_store_n(&rx_ctx->handle, rx_handle.get(), __ATOMIC_RELEASE);
+
+  mtl_test::ScopedMtlStart mtl_guard(m_handle);
+  ASSERT_GE(mtl_guard.start(), 0);
+  /* 100 one-packet frames at 1 ms give the single RX buffer 100 release/reuse cycles. */
+  EXPECT_TRUE(mtl_test::wait_until(
+      [&]() { return mtl_test::rx_frames(rx_ctx.get()) >= 100; }, kSt30PhaseTimeoutMs));
+  EXPECT_GE(mtl_guard.stop(), 0);
+
+  struct st30_rx_user_stats rx_stats;
+  EXPECT_EQ(st30_rx_get_session_stats(rx_handle.get(), &rx_stats), 0);
+  EXPECT_EQ(rx_stats.common.stat_lost_packets, 0u);
+  EXPECT_EQ(rx_stats.stat_slot_get_frame_fail, 0u);
+  EXPECT_EQ(rx_stats.stat_frames_incomplete, 0u);
+  EXPECT_EQ(rx_priv.bad_frames.load(std::memory_order_relaxed), 0);
+  EXPECT_GE(mtl_test::rx_frames(rx_ctx.get()), 100);
+}
+
+MTL_MARK(St30_rx, single_framebuff_loopback, "st30_tx,st30_rx", "ST30_BASE,FRAME_LEVEL",
+         "integrity,fps,stats,api_contract",
+         "Stream one-packet audio frames with one TX and one RX framebuffer and verify "
+         "complete payloads and zero packet loss.");
+TEST(St30_rx, single_framebuff_loopback) {
+  st30_single_framebuff_loopback(0, ST30_TEST_UDP_PORT + 80);
+}
+
+MTL_MARK(St30_tx, dedicate_queue_loopback, "st30_tx,st30_rx",
+         "ST30_BASE,FRAME_LEVEL,DEDICATE_QUEUE", "integrity,fps,stats,api_contract",
+         "Stream raw audio on a dedicated TX queue and verify complete payloads and "
+         "zero packet loss.");
+TEST(St30_tx, dedicate_queue_loopback) {
+  st30_single_framebuff_loopback(ST30_TX_FLAG_DEDICATE_QUEUE, ST30_TEST_UDP_PORT + 82);
+}
+
 MTL_MARK(St30_tx, mix_48k_96_mix, "st30_tx", "ST30_BASE",
          "fps,stats,wire_counters,timing",
          "Stream 3 mixed frame/RTP TX sessions (PCM8 96k 2ch, PCM16 48k 1ch, PCM24 48k "
@@ -1304,8 +1474,6 @@ TEST(St30_rx, session_stats_reset) {
       kSt30PhaseTimeoutMs));
   EXPECT_GE(mtl_guard.stop(), 0);
 
-  /* Note: st30_rx_put_framebuff() is not asserted on invalid inputs because
-   * rx_audio_session_put_frame() unconditionally returns -EIO in the library. */
   EXPECT_EQ(st30_tx_get_session_stats(tx_handle.get(), &tx_stats), 0);
   EXPECT_GT(tx_stats.common.port[MTL_SESSION_PORT_P].packets, 0u);
   EXPECT_GT(tx_stats.common.port[MTL_SESSION_PORT_P].bytes, 0u);
