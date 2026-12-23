@@ -55,14 +55,14 @@ KahawaiTest also takes `--gtest_filter <pattern>` and `--gtest_output <spec>` wi
 sudo -E .github/scripts/gtest.sh e810                                 # the nightly job of a card
 sudo -E .github/scripts/gtest.sh e810 --pr                            # the pull request job
 sudo -E .github/scripts/gtest.sh e810 --gtest_filter='NoCtxTest.*'    # the NoCtx cases of a card
-sudo -E .github/scripts/gtest.sh e830_pf                              # the *_pf_* cases: it binds the 2 PFs to vfio-pci
+sudo -E .github/scripts/gtest.sh e810_pf                              # the cases on the 2 PFs: it binds them to vfio-pci
 ```
 
 `gtest.sh <tag> [KahawaiTest options]` prepares the hardware of one card, then runs `KahawaiTest --nic=<tag>`. It does these steps:
 
 1. It exports `MTL_ISOLATE_SH`.
 2. It finds the ice PFs with link up (`script/mtl_nicctl.sh list up`). It keeps each pair of PFs of one card that `KahawaiTest --nic=<tag> --port_list=<a>,<b> --list_plan --gtest_filter=-*` accepts.
-3. When the plan of the tag has a `pf_pair` case that runs (`e830_pf`), it removes the VFs of the first pair, binds the two PFs to `vfio-pci`, and passes `<a>,<b>`. It refuses this (exit 3) while `vfio_pci` has `disable_idle_d3=N`: an E830 with both PFs in D3hot loses its PTM time until a reboot (SDBQ-4509).
+3. When the plan of the tag has a `pf_pair` case that runs (a `_pf` tag), it removes the VFs of the first pair, binds the two PFs to `vfio-pci`, and passes `<a>,<b>`. It refuses this (exit 3) while `vfio_pci` has `disable_idle_d3=N`: an E830 with both PFs in D3hot loses its PTM time until a reboot (SDBQ-4509).
 4. Else it takes the first pair whose PFs have 2 `vfio-pci` VFs each, runs `vf_rss_lut` on both PFs, and passes the VFs as `A0,B0,A1,B1`. When no pair has the VFs, it makes 2 trusted VFs on each PF of the first pair (`create_tvf`).
 5. It prints `Runner: <uname -a>` and `Card <tag>: PF <a> and PF <b>, ports <ports>`, and runs `KahawaiTest --nic=<tag> --port_list=<ports> "$@"`.
 6. It leaves the PFs and the VFs as they are. `task cleanup` runs before and after each CI job. It stops the test processes, and `stabilize-nics.sh` puts each PF on `vfio-pci` back on its kernel driver, removes the VFs of each ice PF, and gives a CORE reset to an ice card with a TX rate limit left, or with a PTM time more than 10 us off (SDBQ-4509). Each job makes the VFs that it needs.
@@ -93,10 +93,11 @@ sudo MTL_ISOLATE_SH="${PWD}/tests/tools/isolate/isolate.sh" ./build/tests/Kahawa
 Without `--nic`, each case runs on the given ports, and `MTL_TEST_NA()` skips. The strict NoCtx cases skip on an unsuitable topology, unless `NOCTX_REQUIRE_STRICT=1`. No case runs under `isolate.sh`. So run an `isolated_cpus` case with `--nic` and `MTL_ISOLATE_SH`, as the third example does.
 KahawaiTest finds the `NoCtxTest.*` cases in the selection itself. [Process model](../tests/integration.md#process-model) tells which cases share a process.
 
-## The e830_pf phase
+## The PF phase
 
-The `e830_pf` tag has only `pf_pair` and `launch_time`. So it runs the two `*_pf_tsn_pacing` cases (TSN launch-time pacing), and leaves out the others. The nightly `e830` job runs `gtest.sh e830` (the VF cases), then `gtest.sh e830_pf` on the same runner, also after a failed VF phase.
-Each phase has its own report. `gtest.sh` binds the two PFs to `vfio-pci` for this phase, and `task cleanup` binds them to ice after it.
+A `_pf` tag (`e810_pf`, `e830_pf`, `e835_pf`) runs each case that can run on the two PFs of the card. A case that needs 4 ports, or the PHC of the RX port, is N/A. The two `*_pf_tsn_pacing` cases (TSN launch-time pacing) run only on `e830_pf`.
+The nightly job of a card runs `gtest.sh <card>` (the VF cases), then `gtest.sh <card>_pf` on the same runner, also after a failed VF phase. The pull request job does the same with `--pr`.
+Each phase has its own report. `gtest.sh` binds the two PFs to `vfio-pci` for this phase, and `task cleanup` binds them to ice after it, also after a failed or cancelled phase.
 
 ## CPU isolation
 
@@ -141,6 +142,7 @@ KahawaiTest refuses each removed mode option with `option --<name> was removed: 
 | --- | --- |
 | `=== KahawaiTest phase <n>: <label> on <setup>[, isolated] ===` | A process starts. The label is the suite, or the NoCtx case. |
 | `Left out: <count> cases: <why>; --list_plan names them` | `--nic` or `--pr` left cases out (stderr) |
+| `[   N/A    ] <case>: <tag> has no <need>` | The card does not have a need of the case. The JSON file `<name>.0.left_out.json` has the same reason. |
 | `[  FAILED  ] <case>: <tag> must pass <setup>: the ports give no <setup>` | The card must pass the case, but the ports of the run do not give its setup. No process starts. |
 | `[  FAILED  ] <case>: <tag> must pass <setup>: MTL_ISOLATE_SH is not set` | An `isolated_cpus` case, and no `MTL_ISOLATE_SH` |
 | `[  FAILED  ] <case>: the process ended with <rc> before it wrote a result; see the log` | The child crashed, or a signal stopped it, before it wrote its JSON file |
@@ -166,7 +168,8 @@ Each nightly gtest job uploads `gtest-results/<tag>/` (the JSON files and `gtest
 | A failure with `mtl_bug` | XFAILED, with `known bug: <bug>` in its log |
 | A pass with `mtl_bug` | XPASSED, with `known bug: <bug>` in its log |
 
-The report expects the tags `e810`, `e830`, `e830_pf` and `e835`. A missing or empty artifact gives a FAILED row, so a gap does not look like a pass. A file that is not valid JSON (a process killed while it wrote) gives one FAILED row, `Unreadable.<file>`; the other files keep their results. A card whose `gtest.log` has KahawaiTest phases but no JSON file was killed, and also gives a FAILED row.
+The report expects the tags `e810`, `e830` and `e835`, each also with `_pf`. A missing or empty artifact gives a FAILED row, so a gap does not look like a pass. A file that is not valid JSON (a process killed while it wrote) gives one FAILED row, `Unreadable.<file>`; the other files keep their results.
+A card whose `gtest.log` has KahawaiTest phases but no JSON file was killed, and also gives a FAILED row.
 
 A `--nic` run first deletes the result files of an earlier run in its output directory (`<name>.<n>.<setup>.<ext>`), so the report reads only this run.
 

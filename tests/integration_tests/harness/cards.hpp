@@ -20,7 +20,8 @@ namespace mtl_test {
  *   vf_pair        2 VFs of one PF: the default of a shared case
  *   cross_pf_quad  A0,B0,A1,B1: 2 VFs of PF A, 2 of PF B of the same card;
  *                  the default of a NoCtxTest case (NIC RX timestamps)
- *   pf_pair        2 PFs of one card on vfio-pci: the card tags that end in _pf
+ *   pf_pair        2 PFs of one card on vfio-pci: the card tags that end in _pf,
+ *                  where it replaces vf_pair and the default of NoCtxTest
  *   kernel_lo      the kernel socket datapath; kKernelLoCases run on it again
  *   isolated_cpus  a CPU partition of isolate.sh (MTL_ISOLATE_SH)
  *
@@ -38,18 +39,23 @@ struct Card {
 #define MTL_CI_FEATURES \
   "vf_pair,cross_pf_quad,kernel_lo,isolated_cpus,ports:4,dma,bw_mbps:100000"
 
+#define MTL_CI_PF_FEATURES "pf_pair,dma,bw_mbps:100000"
+
+#define MTL_E810_IDS " 0x1591 0x1592 0x1593 0x1599 0x159a 0x159b "
+#define MTL_E830_IDS " 0x12d1 0x12d2 0x12d3 0x12d5 0x12d8 0x12da 0x12dc 0x12dd 0x12de "
+#define MTL_E835_IDS " 0x1248 0x1249 0x124a 0x1261 0x1262 0x1263 0x1265 0x1266 0x1267 "
+
 inline const Card kCards[] = {
-    {"e810", " 0x1591 0x1592 0x1593 0x1599 0x159a 0x159b ", MTL_CI_FEATURES},
-    {"e830", " 0x12d1 0x12d2 0x12d3 0x12d5 0x12d8 0x12da 0x12dc 0x12dd 0x12de ",
-     MTL_CI_FEATURES},
-    {"e830_pf", " 0x12d1 0x12d2 0x12d3 0x12d5 0x12d8 0x12da 0x12dc 0x12dd 0x12de ",
-     "pf_pair,launch_time"},
-    {"e835", " 0x1248 0x1249 0x124a 0x1261 0x1262 0x1263 0x1265 0x1266 0x1267 ",
-     MTL_CI_FEATURES},
+    {"e810", MTL_E810_IDS, MTL_CI_FEATURES},
+    {"e810_pf", MTL_E810_IDS, MTL_CI_PF_FEATURES},
+    {"e830", MTL_E830_IDS, MTL_CI_FEATURES},
+    {"e830_pf", MTL_E830_IDS, MTL_CI_PF_FEATURES ",launch_time"},
+    {"e835", MTL_E835_IDS, MTL_CI_FEATURES},
+    {"e835_pf", MTL_E835_IDS, MTL_CI_PF_FEATURES},
 };
 
-/* The cases of a pull request (--pr), a gtest filter; each on vf_pair, as --pr
- * leaves out the special setups: cross_pf_quad, pf_pair, kernel_lo, isolated_cpus. */
+/* The cases of a pull request (--pr), a gtest filter; each on 2 ports, as --pr
+ * leaves out the special setups: cross_pf_quad, kernel_lo, isolated_cpus. */
 inline const char* const kPrCases =
     "St20_rx*:St20_tx*:St20p*:St22*:St3*:St4*:NoCtxTest.tx_queue_cnt_24";
 
@@ -92,10 +98,13 @@ inline bool card_has(const std::string& need) {
   return active_card() && features_have(active_card()->features, need);
 }
 
-/* The setup of a case: the one that its needs name, else the default of its suite. */
+/* The setup of a case: the one that its needs name, else the default of its suite. The
+ * 2 PFs of a _pf tag replace vf_pair and that default. */
 inline std::string case_setup(const std::string& suite, const std::string& needs) {
-  for (const char* setup : {"pf_pair", "cross_pf_quad", "vf_pair"})
+  for (const char* setup : {"pf_pair", "cross_pf_quad"})
     if (features_have(needs, setup)) return setup;
+  if (card_has("pf_pair")) return "pf_pair";
+  if (features_have(needs, "vf_pair")) return "vf_pair";
   return suite == "NoCtxTest" ? "cross_pf_quad" : "vf_pair";
 }
 

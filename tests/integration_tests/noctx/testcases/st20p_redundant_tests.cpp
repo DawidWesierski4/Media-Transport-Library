@@ -42,6 +42,7 @@ MTL_MARK(NoCtxTest, st20p_redundant_latency_drops_even_odd, "mtl_init,st20p_tx,s
          "stats,wire_counters,timing",
          "Runs 120 s 4-port ST20p 2022-7 with 10 ms lag and 50/50 even/odd TX drops, "
          "verifying full recovery and 0 incomplete/unrecovered pkts.");
+MTL_NEEDS(NoCtxTest, st20p_redundant_latency_drops_even_odd, "cross_pf_quad");
 TEST_F(NoCtxTest, st20p_redundant_latency_drops_even_odd) {
   if (ctx->para.num_ports < 4) {
     requireStrictTopology(

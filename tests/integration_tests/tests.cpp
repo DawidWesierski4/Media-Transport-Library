@@ -251,7 +251,8 @@ static int test_parse_args(struct st_tests_context* ctx, struct mtl_init_params*
         for (const auto& card : mtl_test::kCards)
           if (!strcmp(optarg, card.name)) mtl_test::active_card() = &card;
         if (!mtl_test::active_card()) {
-          err("%s, unknown nic %s, use e810, e830, e830_pf or e835\n", __func__, optarg);
+          err("%s, unknown nic %s, use e810, e830 or e835, or e810_pf, ...\n", __func__,
+              optarg);
           return -EINVAL;
         }
         break;
@@ -378,7 +379,8 @@ static void print_usage(const char* prog) {
       "  --afxdp_zc_disable         Disable AF_XDP zero-copy mode\n"
       "  --spr_tuning <auto|on|off> Override Sapphire/Emerald/Granite Rapids tuning\n"
       "  --nb_rx_desc <n>           RX descriptor ring size of each queue\n"
-      "  --nic <card>               The CI job of a card (e810, e830, e830_pf, e835):\n"
+      "  --nic <card>               The CI job of a card (e810, e830, e835; with _pf, on "
+      "its PFs):\n"
       "                             check the ports, run the cases that it must pass,\n"
       "                             each on its setup (harness/cards.hpp)\n"
       "  --pr                       Only the cases of a pull request\n"

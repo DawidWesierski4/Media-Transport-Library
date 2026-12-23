@@ -107,6 +107,7 @@ MTL_MARK(NoCtxTest, st30p_redundant_latency, "st30p_tx,st30p_rx",
          "REDUNDANT_2022_7,USER_PACING", "stats,wire_counters,timing",
          "Runs 20 s 4-port ST30p 2022-7 audio with a 10 ms lagged redundant TX, "
          "verifying P/R packet counts, low loss, and +-1% buffer count.");
+MTL_NEEDS(NoCtxTest, st30p_redundant_latency, "cross_pf_quad");
 TEST_F(NoCtxTest, st30p_redundant_latency) {
   if (ctx->para.num_ports < 4) {
     requireStrictTopology("st30p_redundant_latency needs at least 4 ports");
@@ -162,6 +163,7 @@ MTL_MARK(NoCtxTest, st30p_redundant_latency2, "st30p_tx,st30p_rx",
          "REDUNDANT_2022_7,USER_PACING,FAILOVER", "stats,wire_counters,timing",
          "Stops primary ST30p TX mid-run under 2022-7 with 10 ms redundant lag, "
          "verifying seamless failover in RX packet and buffer counts.");
+MTL_NEEDS(NoCtxTest, st30p_redundant_latency2, "cross_pf_quad");
 TEST_F(NoCtxTest, st30p_redundant_latency2) {
   if (ctx->para.num_ports < 4) {
     requireStrictTopology("st30p_redundant_latency2 needs at least 4 ports");

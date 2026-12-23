@@ -36,6 +36,11 @@ constexpr int kOwnCaseTimeoutS = 2100;
  * hung one must stop well before the 45 minute limit of a pull request job. */
 constexpr int kSharedPhaseTimeoutS = 900;
 
+const char* const kNotPr = "not a pull request case";
+
+/* The cases that the card of --nic does not have, with why: select_cases() sets it. */
+std::map<std::string, std::string> g_left_out;
+
 std::string sysfs_dev(const std::string& port) {
   return "/sys/bus/pci/devices/" + port;
 }
@@ -187,12 +192,14 @@ bool decide(std::vector<Decision>* out) {
           err("%s: MTL_NEEDS has the unknown need %s\n", d.name.c_str(), need.c_str());
           return false;
         }
+        if (need == "vf_pair" && d.setup == "pf_pair") continue; /* 2 PFs do too */
         if (card && d.why.empty() && !card_has(need))
           d.why = std::string(card->name) + " has no " + need;
       }
       if (pr && d.why.empty() &&
-          (!gtest_filter_matches(kPrCases, d.name) || d.setup != "vf_pair" || d.isolated))
-        d.why = "not a pull request case";
+          (!gtest_filter_matches(kPrCases, d.name) || d.setup == "cross_pf_quad" ||
+           d.isolated))
+        d.why = kNotPr;
       out->push_back(d);
       /* The kernel socket datapath runs these again, as a case of its own. */
       if (card && !pr && d.why.empty() && d.setup == "vf_pair" && card_has("kernel_lo") &&
@@ -451,26 +458,52 @@ int spawn_child(const std::vector<std::string>& orig_argv, const Child& c,
   return -1;
 }
 
-/* A GoogleTest JSON result that fails each case, for cases that wrote no result. */
-void write_failed_json(const std::string& output, const std::vector<std::string>& cases,
-                       const std::string& why) {
-  for (const auto& c : cases) err("[  FAILED  ] %s: %s\n", c.c_str(), why.c_str());
+/* A GoogleTest JSON file for cases with no result: each case with the JSON members of
+ * its result. */
+void write_json(const std::string& output,
+                const std::map<std::string, std::string>& results) {
   if (output.rfind("json:", 0) != 0) return;
   FILE* f = fopen(output.substr(5).c_str(), "w");
   if (!f) return;
   (void)fprintf(f, "{\"name\": \"AllTests\", \"testsuites\": [");
-  for (size_t i = 0; i < cases.size(); ++i) {
-    const std::string suite = cases[i].substr(0, cases[i].find('.'));
-    const std::string name = cases[i].substr(cases[i].find('.') + 1);
-    (void)fprintf(
-        f,
-        "%s\n{\"name\": \"%s\", \"testsuite\": [{\"name\": \"%s\", \"classname\": "
-        "\"%s\", \"status\": \"RUN\", \"result\": \"COMPLETED\", \"time\": \"0s\", "
-        "\"failures\": [{\"failure\": \"%s\", \"type\": \"\"}]}]}",
-        i ? "," : "", suite.c_str(), name.c_str(), suite.c_str(), why.c_str());
+  const char* sep = "";
+  for (const auto& r : results) {
+    const std::string suite = r.first.substr(0, r.first.find('.'));
+    const std::string name = r.first.substr(r.first.find('.') + 1);
+    (void)fprintf(f,
+                  "%s\n{\"name\": \"%s\", \"testsuite\": [{\"name\": \"%s\", "
+                  "\"classname\": \"%s\", \"status\": \"RUN\", \"time\": \"0s\", %s}]}",
+                  sep, suite.c_str(), name.c_str(), suite.c_str(), r.second.c_str());
+    sep = ",";
   }
   (void)fprintf(f, "\n]}\n");
   (void)fclose(f);
+}
+
+void write_failed_json(const std::string& output, const std::vector<std::string>& cases,
+                       const std::string& why) {
+  std::map<std::string, std::string> results;
+  for (const auto& c : cases) {
+    err("[  FAILED  ] %s: %s\n", c.c_str(), why.c_str());
+    results[c] = "\"result\": \"COMPLETED\", \"failures\": [{\"failure\": \"" + why +
+                 "\", \"type\": \"\"}]";
+  }
+  write_json(output, results);
+}
+
+/* The report shows a case that the card does not have as N/A, with why. */
+void write_left_out_json(const std::string& output) {
+  std::map<std::string, std::string> results;
+  for (const auto& kv : g_left_out) {
+    const size_t dot = kv.first.find('.');
+    printf("[   N/A    ] %s: %s\n", kv.first.c_str(), kv.second.c_str());
+    results[kv.first] =
+        "\"result\": \"SKIPPED\", \"mtl_skip\": \"n/a: " + kv.second +
+        "\", \"mtl_needs\": \"" +
+        find_test_needs(kv.first.substr(0, dot).c_str(), kv.first.c_str() + dot + 1) +
+        "\"";
+  }
+  if (!results.empty()) write_json(output, results);
 }
 
 /* The --gtest_output of a child: the run's own, with ".<idx>.<tag>" before the end. */
@@ -615,6 +648,8 @@ int run_processes(struct st_tests_context* ctx,
   sigaction(SIGINT, &prev_int, nullptr);
   sigaction(SIGTERM, &prev_term, nullptr);
   if (g_caught_signal != 0) return 128 + static_cast<int>(g_caught_signal);
+  /* Last: the report takes a run with no JSON file as a killed one. */
+  write_left_out_json(child_output(orig_argv, ".0.left_out"));
   return overall_rc;
 }
 
@@ -672,7 +707,9 @@ int select_cases(struct st_tests_context* ctx) {
   for (const auto& d : plan) {
     if (d.why.empty() && d.setup != "kernel_lo")
       selected += (selected.empty() ? "" : ":") + d.name;
-    if (!d.why.empty()) left_out[d.why]++;
+    if (d.why.empty()) continue;
+    left_out[d.why]++;
+    if (d.why != kNotPr) g_left_out[d.name] = d.why;
   }
   /* stderr: --gtest_list_tests prints the selection on stdout. */
   for (const auto& kv : left_out)

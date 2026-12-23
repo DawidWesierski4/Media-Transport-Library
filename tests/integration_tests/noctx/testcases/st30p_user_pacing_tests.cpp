@@ -102,7 +102,7 @@ MTL_MARK(NoCtxTest, st30p_user_pacing, "st30p_tx,st30p_rx",
          "STRICT_PACING,USER_PACING,CPU_ISOLATION", "timing,pacing,compliance_oracle",
          "Runs 48 kHz ST30p USER_PACING on strict NIC RX timestamps and isolated CPUs, "
          "verifying 0/+40 us RX timing and 480-sample RTP steps.");
-MTL_NEEDS(NoCtxTest, st30p_user_pacing, "isolated_cpus");
+MTL_NEEDS(NoCtxTest, st30p_user_pacing, "cross_pf_quad,isolated_cpus");
 TEST_F(NoCtxTest, st30p_user_pacing) {
   initStrictPacingContext();
   if (IsSkipped() || HasFatalFailure()) return;

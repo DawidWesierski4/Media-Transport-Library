@@ -82,7 +82,9 @@ pass. `KahawaiTest --nic=<tag>`:
 - Exits with 2 when a PCI port is not a function of the card.
 - Runs each case whose needs the card has.
 - Leaves out each other case, and prints the count on stderr:
-  `Left out: 2 cases: e810 has no pf_pair; --list_plan names them`.
+  `Left out: 2 cases: e810 has no pf_pair; --list_plan names them`. A run with `--gtest_output`
+  writes each case that the card does not have as N/A, with the reason, into the JSON result
+  `<name>.0.left_out.json`.
 - Fails a case when the ports or the host do not give its needs. The case does not skip.
 
 ### Card tags
@@ -90,12 +92,15 @@ pass. `KahawaiTest --nic=<tag>`:
 | Tag | PF device IDs | Features | Ports |
 | --- | --- | --- | --- |
 | `e810` | `0x1591 0x1592 0x1593 0x1599 0x159a 0x159b` | `MTL_CI_FEATURES` | VFs |
+| `e810_pf` | The IDs of `e810` | `MTL_CI_PF_FEATURES` | The 2 PFs of the card, on `vfio-pci` |
 | `e830` | `0x12d1 0x12d2 0x12d3 0x12d5 0x12d8 0x12da 0x12dc 0x12dd 0x12de` | `MTL_CI_FEATURES` | VFs |
-| `e830_pf` | The IDs of `e830` | `pf_pair,launch_time` | The 2 PFs of the card, on `vfio-pci` |
+| `e830_pf` | The IDs of `e830` | `MTL_CI_PF_FEATURES,launch_time` | The 2 PFs of the card, on `vfio-pci` |
 | `e835` | `0x1248 0x1249 0x124a 0x1261 0x1262 0x1263 0x1265 0x1266 0x1267` | `MTL_CI_FEATURES` | VFs |
+| `e835_pf` | The IDs of `e835` | `MTL_CI_PF_FEATURES` | The 2 PFs of the card, on `vfio-pci` |
 
 `MTL_CI_FEATURES` is `vf_pair,cross_pf_quad,kernel_lo,isolated_cpus,ports:4,dma,bw_mbps:100000`:
-each CI runner has 100 Gb/s links. A card tag runs on one hardware setup: the VFs, or for a `_pf`
+each CI runner has 100 Gb/s links. `MTL_CI_PF_FEATURES` is `pf_pair,dma,bw_mbps:100000`: two PFs
+give no 4 ports, no VF and no kernel socket. A card tag runs on one hardware setup: the VFs, or for a `_pf`
 tag the PFs of the card. No tag has `iova_va`, `dpdk_pmd`, `hdr_split` or `avx512`, so `--nic`
 leaves out each case that needs one of them.
 
@@ -108,7 +113,7 @@ are on the same card when their PCI addresses differ only in the function number
 | --- | --- | --- | --- |
 | `vf_pair` | 2 VFs of one PF | 4 ports are given and ports 0 and 2 are VFs of one PF (A0, A1). Else ports 0 and 1 are VFs of one PF. | A shared case |
 | `cross_pf_quad` | `A0,B0,A1,B1`: 2 VFs of PF A and 2 VFs of PF B, on the same card | Exactly 4 ports are given, in this order | A NoCtx case: it gives NIC RX timestamps |
-| `pf_pair` | 2 PFs of one card on `vfio-pci` | Exactly 2 PCI ports are given, both PFs of the same card | No suite: the `*_pf_tsn_pacing` cases name it, and only `e830_pf` has it |
+| `pf_pair` | 2 PFs of one card on `vfio-pci` | Exactly 2 PCI ports are given, both PFs of the same card | Each case of a `_pf` tag that does not name `cross_pf_quad`. The `*_pf_tsn_pacing` cases name it. |
 | `kernel_lo` | `kernel:lo,kernel:lo`: the kernel socket data path | Always | No suite: without `--pr`, each `vf_pair` case of `kKernelLoCases` (`St20p*`) runs again on it |
 | `isolated_cpus` | The ports of the other setup, in a CPU partition of `isolate.sh` | `MTL_ISOLATE_SH` names `isolate.sh` | No suite: 16 CPU-timed NoCtx cases name it |
 
@@ -120,7 +125,9 @@ Each need is a key of `kFeatureKeys`: `vf_pair`, `cross_pf_quad`, `pf_pair`, `ke
 `launch_time`. `ports:N` and `bw_mbps:N` take a number, and a card with `bw_mbps:100000` has each
 `bw_mbps:N` with N ≤ 100000. An unknown need stops the run with
 `MTL_NEEDS has the unknown need <need>` and exit status 2. The setup of a case is the first of
-`pf_pair`, `cross_pf_quad` and `vf_pair` that its needs name, else the default of its suite.
+`pf_pair` and `cross_pf_quad` that its needs name. Else it is `pf_pair` on a `_pf` tag, and `vf_pair`
+or the default of the suite on another tag. So name `cross_pf_quad` for a case that needs 4 ports or
+the PHC of the RX port: a `_pf` tag then leaves it out as N/A.
 
 ### Marks: `MTL_MARK`
 
@@ -156,10 +163,10 @@ the card has `cap`: `<card> has <cap>: <detail>`.
 ### Pull request cases: `--pr`
 
 `--pr` keeps a case only when it matches `kPrCases`
-(`St20_rx*:St20_tx*:St20p*:St22*:St3*:St4*:NoCtxTest.tx_queue_cnt_24`), its setup is `vf_pair`, and
-it does not need `isolated_cpus`. So `--pr` leaves out `cross_pf_quad`, `pf_pair`, `kernel_lo` and
-`isolated_cpus`. Of the NoCtx cases, only `tx_queue_cnt_24` runs, on `vf_pair`. The reason of each
-other case is `not a pull request case`. The nightly runs all the cases.
+(`St20_rx*:St20_tx*:St20p*:St22*:St3*:St4*:NoCtxTest.tx_queue_cnt_24`), its setup is `vf_pair`
+(`pf_pair` on a `_pf` tag), and it does not need `isolated_cpus`. So `--pr` leaves out
+`cross_pf_quad`, `kernel_lo` and `isolated_cpus`, and a `_pf` tag runs the same cases as the VFs. Of
+the NoCtx cases, only `tx_queue_cnt_24` runs. The reason of each other case is `not a pull request case`. The nightly runs all the cases.
 
 ### The plan: `--list_plan`
 
@@ -334,7 +341,8 @@ its sessions to the ports by index. `TEST_PORT_1` to `TEST_PORT_4` are the ports
 
 `strictPacingTopologyError()` finds the PF of both BDFs through the sysfs link `physfn`. A VF uses
 the PHC of its PF. The RX PF must stay on its kernel driver, so that `ETHTOOL_GET_TS_INFO` finds its
-`/dev/ptpN`. So a `vfio-pci` PF as RX always skips, or fails with `NOCTX_REQUIRE_STRICT=1`. The
+`/dev/ptpN`. So a `vfio-pci` PF as RX always skips, or fails with `NOCTX_REQUIRE_STRICT=1`, and the strict cases
+name `cross_pf_quad`, which a `_pf` tag does not have. The
 traffic between the VFs of one PF stays inside the card, and gets no RX timestamp. So interleave the
 VFs of two cabled ports, `<PF0 VF0>,<PF1 VF0>,<PF0 VF1>,<PF1 VF1>`: the `cross_pf_quad` setup.
 `gtest.sh` passes the VFs so, for example `15:01.0,15:11.0,15:01.1,15:11.1` for the E830 PFs
