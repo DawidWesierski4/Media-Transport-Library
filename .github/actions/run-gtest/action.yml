@@ -10,7 +10,7 @@ inputs:
   nic:
     description: >-
       Card tag of harness/cards.hpp: the NIC label of the runner (the runs-on of
-      the job), or e830_pf for the PF setup phase of an e830 runner.
+      the job), or with _pf (e810_pf) for the phase on the PFs of the card.
     required: true
   nightly:
     description: Run all cases and upload the reports.

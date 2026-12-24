@@ -7,10 +7,10 @@
 #   gtest.sh <card> [KahawaiTest options, such as --pr or --gtest_output]
 #
 # It finds two ice PFs of one card with link up and asks KahawaiTest that they
-# are that card. For a card tag whose cases run on PFs (e830_pf), it binds the
-# two PFs to vfio-pci and passes them. Else it gives each PF 2 VFs with
-# mtl_nicctl.sh if it has none, and passes the VFs as A0,B0,A1,B1. KahawaiTest
-# --nic selects the cases, gives each case its setup, and runs it
+# are that card. For a card tag that ends in _pf (e810_pf), it binds the two PFs
+# to vfio-pci and passes them. Else it gives each PF 2 VFs with mtl_nicctl.sh if
+# it has none, and passes the VFs as A0,B0,A1,B1. KahawaiTest --nic selects the
+# cases, gives each case its setup, and runs it
 # (tests/integration_tests/harness/cards.hpp). It leaves the PFs and the VFs as
 # they are: task cleanup, before and after each CI job, binds the PFs to ice
 # again. MTL_NIC_LABEL can give the card. A user that is not root needs sudo for
@@ -33,7 +33,7 @@ if [ $# -gt 0 ] && [ "${1#-}" = "$1" ]; then
 	card=$1
 	shift
 fi
-[ -n "${card}" ] || { echo "Usage: gtest.sh <e810|e830|e830_pf|e835> [KahawaiTest options]" && exit 2; }
+[ -n "${card}" ] || { echo "Usage: gtest.sh <e810|e830|e835>[_pf] [KahawaiTest options]" && exit 2; }
 [ -x "${kahawai}" ] || { echo "Error: no KahawaiTest at ${kahawai}" && exit 2; }
 as_root=()
 [ "$(id -u)" -eq 0 ] || as_root=(sudo)
@@ -72,7 +72,7 @@ for a in "${up[@]}"; do
 done
 [ "${#pairs[@]}" -gt 0 ] || { echo "Error: this host has no ${card} with 2 ports up" && exit 2; }
 
-# The PFs, for a card tag whose cases need pf_pair; their VFs go first.
+# The PFs, for a card tag whose cases run on pf_pair; their VFs go first.
 ports=""
 plan=$("${kahawai}" --nic="${card}" --list_plan)
 # "run", "run, known bug ..." (MTL_KNOWN_BUG) or "run in an isolated CPU partition".

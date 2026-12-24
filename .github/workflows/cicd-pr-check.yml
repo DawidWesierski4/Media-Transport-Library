@@ -372,10 +372,11 @@ jobs:
           - e835
       fail-fast: false
     runs-on: ${{ matrix.nic }}
-    # Healthy legs finish in under 20 minutes. Without a bound, one wedged ICE
-    # driver load holds a fleet runner for GitHub's 360-minute default and the
-    # always() cleanup step never releases the NIC.
-    timeout-minutes: 45
+    # Healthy legs finish in under 40 minutes: about 10 on the VFs and 16 on the
+    # PFs, after the validation. Without a bound, one wedged ICE driver load holds a
+    # fleet runner for GitHub's 360-minute default and the always() cleanup step
+    # never releases the NIC.
+    timeout-minutes: 60
     steps:
       - name: Harden Runner
         uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
@@ -395,9 +396,18 @@ jobs:
           build_outputs: ${{ toJSON(needs.build.outputs) }}
 
       - name: Run gtest bare metal
+        id: gtest
         uses: ./.github/actions/run-gtest
         with:
           nic: ${{ matrix.nic }}
+          build_sha256: ${{ needs.build.outputs.mtl_build_sha256 }}
+
+      # The same cases on the 2 PFs of the card, also after a failed VF case.
+      - name: Run gtest bare metal on the PFs
+        if: ${{ !cancelled() && steps.gtest.outcome != 'skipped' }}
+        uses: ./.github/actions/run-gtest
+        with:
+          nic: ${{ matrix.nic }}_pf
           build_sha256: ${{ needs.build.outputs.mtl_build_sha256 }}
 
   # The NoCtx RL wire cells (the MTL_MARK feature RL_WIRE, nightly cases) on an
