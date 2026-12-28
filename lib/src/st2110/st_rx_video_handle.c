@@ -2482,12 +2482,20 @@ static __rte_always_inline void rv_visit_features(struct mtl_main_impl* impl,
   if (s->ops.flags & ST20_RX_FLAG_ENABLE_RTCP) rv_send_nack(s);
 }
 
+/* demo of a slowdown, never merge: a busy wait of 20 ns, plus up to one TSC read */
+static __rte_always_inline void rv_demo_wait(void) {
+  uint64_t end = rte_rdtsc() + rte_get_tsc_hz() / (NS_PER_S / 20);
+  while (rte_rdtsc() < end) {
+  }
+}
+
 static int rv_session_visit(struct mtl_main_impl* impl,
                             struct st_rx_video_session_impl* s) {
   struct rte_mbuf* mbuf[s->rx_burst_size];
   int num_port = s->ops.num_port;
   bool done = rv_dma_poll(s);
 
+  rv_demo_wait();
   for (int s_port = 0; s_port < num_port; s_port++) {
     if (!s->rxq[s_port]) continue;
 
