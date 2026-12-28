@@ -1205,6 +1205,15 @@ static __rte_always_inline void rv_st20_pkt_time(struct st_rx_video_session_impl
     rv_tp_pkt_handle(s, pkt->mbuf, pkt->s_port, pkt->slot, pkt->tmstamp, pkt->pkt_idx);
 }
 
+/* demo of extra memory traffic, never merge: streams 1 of 8 payloads to a scratch */
+static __rte_always_inline void rv_demo_scratch_copy(struct st_rx_video_session_impl* s,
+                                                     struct rv_pkt* pkt) {
+  static uint8_t scratch[64][2048] __rte_cache_aligned;
+  if (pkt->pkt_idx % 8) return;
+  rv_frame_memcpy(s, scratch[(pkt->pkt_idx / 8) % 64], pkt->payload,
+                  RTE_MIN(pkt->payload_length, sizeof(scratch[0])));
+}
+
 /* copies the payload, or calls the app's uframe callback; dma may take the mbuf */
 static __rte_always_inline int rv_st20_pkt_place(struct st_rx_video_session_impl* s,
                                                  struct rv_pkt* pkt) {
@@ -1220,6 +1229,7 @@ static __rte_always_inline int rv_st20_pkt_place(struct st_rx_video_session_impl
   struct mtl_dma_lender_dev* dma_dev = s->dma_dev;
   int ret;
 
+  rv_demo_scratch_copy(s, pkt);
   if (s->st20_uframe_size) {
     /* user frame mode, pass to app to handle the payload */
     struct st20_rx_uframe_pg_meta* pg_meta = &s->pg_meta;
